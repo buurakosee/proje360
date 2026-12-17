@@ -9,7 +9,7 @@ export default async function Units({ params, searchParams }: { params: Promise<
   const { project, firm } = await requireProject(Number(id));
   const blocks = all<Block>('SELECT * FROM blocks WHERE project_id = ? ORDER BY name', project.id);
   const plans = all<Media>("SELECT * FROM media WHERE project_id = ? AND kind = 'plan' ORDER BY title", project.id);
-  const units = all<Unit>(`SELECT * FROM units WHERE project_id = ? ${blok ? 'AND block_id = ?' : ''} ORDER BY block_id, floor, code`, ...(blok ? [project.id, Number(blok)] : [project.id]));
+  const units = all<Unit>(`SELECT * FROM units WHERE project_id = ? ${blok ? 'AND block_id = ?' : ''} ORDER BY block_id, floor, id`, ...(blok ? [project.id, Number(blok)] : [project.id]));
   const allUnits = all<Unit>('SELECT status, price FROM units WHERE project_id = ?', project.id);
   const sum = (s: string) => allUnits.filter((u) => u.status === s);
   const plan = PLANS[firm.plan] ?? PLANS.baslangic;
@@ -78,7 +78,7 @@ export default async function Units({ params, searchParams }: { params: Promise<
                     <input form={f} className="input" name="code" defaultValue={u.code} style={{ width: 64 }} />
                   </td>
                   <td>
-                    <select form={f} className="input" name="block_id" defaultValue={u.block_id ?? ''}>
+                    <select form={f} className="input" name="block_id" defaultValue={u.block_id ?? ''} style={{ minWidth: 92 }}>
                       <option value="">—</option>
                       {blocks.map((b) => (
                         <option key={b.id} value={b.id}>
@@ -106,7 +106,7 @@ export default async function Units({ params, searchParams }: { params: Promise<
                     <input form={f} className="input" name="price" defaultValue={u.price} style={{ width: 110 }} />
                   </td>
                   <td>
-                    <select form={f} className="input" name="status" defaultValue={u.status} style={{ color: UNIT_STATUS[u.status]?.color, fontWeight: 600 }}>
+                    <select form={f} className="input" name="status" defaultValue={u.status} style={{ color: UNIT_STATUS[u.status]?.color, fontWeight: 600, minWidth: 112 }}>
                       {Object.entries(UNIT_STATUS).map(([k, s]) => (
                         <option key={k} value={k}>
                           {s.label}
@@ -115,7 +115,7 @@ export default async function Units({ params, searchParams }: { params: Promise<
                     </select>
                   </td>
                   <td>
-                    <select form={f} className="input" name="plan_media_id" defaultValue={u.plan_media_id ?? ''} style={{ maxWidth: 130 }}>
+                    <select form={f} className="input" name="plan_media_id" defaultValue={u.plan_media_id ?? ''} style={{ minWidth: 130 }}>
                       <option value="">—</option>
                       {plans.map((m) => (
                         <option key={m.id} value={m.id}>

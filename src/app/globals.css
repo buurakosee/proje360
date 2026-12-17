@@ -196,3 +196,4 @@ table.t input.input, table.t select.input { padding: 6px 8px; border-radius: 8px
 .thumb img { aspect-ratio: 16/10; object-fit: cover; width: 100%; }
 .thumb .b { padding: 8px 10px; display: grid; gap: 6px; font-size: 13px; }
 video.preview { width: 100%; border-radius: 12px; background: #000; }
+.main > header > div { min-width: 0; }

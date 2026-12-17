@@ -34,7 +34,7 @@ export function loadShowcase(where: { slug?: string; domain?: string; draftId?: 
     heroId: heroFirst[0]?.id ?? null,
     images: heroFirst.map((m) => ({ id: m.id, url: mediaUrl(m.file), title: m.title })),
     blocks: all<Block>('SELECT * FROM blocks WHERE project_id = ? ORDER BY name', project.id).map((b) => ({ id: b.id, name: b.name, floors: b.floors, pin_x: b.pin_x, pin_y: b.pin_y })),
-    units: all<Unit>('SELECT * FROM units WHERE project_id = ? ORDER BY block_id, floor, code', project.id).map((u) => ({
+    units: all<Unit>('SELECT * FROM units WHERE project_id = ? ORDER BY block_id, floor, id', project.id).map((u) => ({
       id: u.id, code: u.code, block_id: u.block_id, floor: u.floor, rooms: u.rooms, gross_m2: u.gross_m2, net_m2: u.net_m2, facade: u.facade,
       price: p.show_prices ? u.price : 0, status: u.status, plan: u.plan_media_id ? mediaUrl(byId.get(u.plan_media_id)?.file) : '',
     })),
