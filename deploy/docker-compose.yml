@@ -1,0 +1,22 @@
+# Sunucuda: deploy klasöründe `docker compose up -d --build`
+services:
+  app:
+    build: ..
+    restart: unless-stopped
+    env_file: ../.env
+    volumes:
+      - proje360-data:/data
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on:
+      - app
+volumes:
+  proje360-data:
+  caddy-data:

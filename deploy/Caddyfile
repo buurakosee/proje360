@@ -1,0 +1,18 @@
+# Her alan adı için otomatik SSL. Sertifika yalnızca uygulamanın onayladığı alan adlarına alınır.
+{
+	on_demand_tls {
+		ask http://app:3000/api/domain-check
+	}
+}
+
+https:// {
+	tls {
+		on_demand
+	}
+	encode gzip
+	reverse_proxy app:3000
+}
+
+http:// {
+	redir https://{host}{uri} permanent
+}

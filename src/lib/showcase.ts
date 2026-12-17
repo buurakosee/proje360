@@ -1,0 +1,53 @@
+import 'server-only';
+import { all, get, mediaUrl, run, type Block, type Firm, type Media, type Poi, type Project, type Unit } from './db';
+import { ensureBootstrap } from './bootstrap';
+
+export type ShowcaseData = {
+  project: Pick<Project, 'id' | 'slug' | 'name' | 'tagline' | 'description' | 'city' | 'district' | 'address' | 'parcel' | 'lat' | 'lng' | 'delivery' | 'phone' | 'whatsapp' | 'email' | 'currency' | 'show_prices'>;
+  firm: { name: string; logo: string; color: string; watermark: boolean };
+  heroId: number | null;
+  images: { id: number; url: string; title: string }[];
+  blocks: { id: number; name: string; floors: number; pin_x: number | null; pin_y: number | null }[];
+  units: { id: number; code: string; block_id: number | null; floor: number; rooms: string; gross_m2: number; net_m2: number; facade: string; price: number; status: string; plan: string }[];
+  pois: { name: string; category: string; distance_km: number }[];
+};
+
+export function loadShowcase(where: { slug?: string; domain?: string; draftId?: number }, countView = true): ShowcaseData | null {
+  ensureBootstrap();
+  const project = where.draftId
+    ? get<Project>('SELECT * FROM projects WHERE id = ?', where.draftId)
+    : where.slug
+    ? get<Project>('SELECT * FROM projects WHERE slug = ? AND published = 1', where.slug)
+    : get<Project>('SELECT * FROM projects WHERE custom_domain = ? AND published = 1', (where.domain || '').replace(/^www\./, ''));
+  if (!project) return null;
+  const firm = get<Firm>('SELECT * FROM firms WHERE id = ? AND active = 1', project.firm_id);
+  if (!firm) return null;
+  if (countView) run('UPDATE projects SET views = views + 1 WHERE id = ?', project.id);
+  const media = all<Media>('SELECT * FROM media WHERE project_id = ? ORDER BY sort, id', project.id);
+  const byId = new Map(media.map((m) => [m.id, m]));
+  const images = media.filter((m) => m.kind === 'image');
+  const heroFirst = project.hero_media_id ? [...images.filter((m) => m.id === project.hero_media_id), ...images.filter((m) => m.id !== project.hero_media_id)] : images;
+  const p = project;
+  return {
+    project: { id: p.id, slug: p.slug, name: p.name, tagline: p.tagline, description: p.description, city: p.city, district: p.district, address: p.address, parcel: p.parcel, lat: p.lat, lng: p.lng, delivery: p.delivery, phone: p.phone, whatsapp: p.whatsapp, email: p.email, currency: p.currency, show_prices: p.show_prices },
+    firm: { name: firm.name, logo: mediaUrl(firm.logo), color: firm.color, watermark: true },
+    heroId: heroFirst[0]?.id ?? null,
+    images: heroFirst.map((m) => ({ id: m.id, url: mediaUrl(m.file), title: m.title })),
+    blocks: all<Block>('SELECT * FROM blocks WHERE project_id = ? ORDER BY name', project.id).map((b) => ({ id: b.id, name: b.name, floors: b.floors, pin_x: b.pin_x, pin_y: b.pin_y })),
+    units: all<Unit>('SELECT * FROM units WHERE project_id = ? ORDER BY block_id, floor, code', project.id).map((u) => ({
+      id: u.id, code: u.code, block_id: u.block_id, floor: u.floor, rooms: u.rooms, gross_m2: u.gross_m2, net_m2: u.net_m2, facade: u.facade,
+      price: p.show_prices ? u.price : 0, status: u.status, plan: u.plan_media_id ? mediaUrl(byId.get(u.plan_media_id)?.file) : '',
+    })),
+    pois: all<Poi>('SELECT * FROM pois WHERE project_id = ? ORDER BY distance_km', project.id).map((x) => ({ name: x.name, category: x.category, distance_km: x.distance_km })),
+  };
+}
+
+export function showcaseMetadata(d: ShowcaseData | null) {
+  if (!d) return { title: 'Proje bulunamadı' };
+  const desc = d.project.tagline || d.project.description.slice(0, 150);
+  return {
+    title: `${d.project.name} · ${[d.project.district, d.project.city].filter(Boolean).join(', ')}`,
+    description: desc,
+    openGraph: { title: d.project.name, description: desc, images: d.images[0] ? [{ url: d.images[0].url }] : [] },
+  };
+}

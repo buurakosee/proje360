@@ -1,0 +1,63 @@
+import { requireProject } from '@/lib/auth';
+import { all, get, mediaUrl, type Block, type Media } from '@/lib/db';
+import { addBlock, deleteBlock, updateBlock } from '../../../actions';
+import PinEditor from './PinEditor';
+
+export default async function Blocks({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const { project } = await requireProject(Number(id));
+  const blocks = all<Block & { units: number }>('SELECT b.*, (SELECT COUNT(*) FROM units u WHERE u.block_id = b.id) AS units FROM blocks b WHERE b.project_id = ? ORDER BY b.name', project.id);
+  const hero = project.hero_media_id ? get<Media>('SELECT * FROM media WHERE id = ?', project.hero_media_id) : undefined;
+  return (
+    <div className="grid2" style={{ gridTemplateColumns: '1.6fr 1fr', alignItems: 'start' }}>
+      <div className="card">
+        <h2>Blokları görsel üzerinde işaretleyin</h2>
+        <p className="muted small">Sağdan bir blok seçin, sonra ana görselde bloğun çatısına tıklayın. Alıcı bu işarete tıklayınca o bloğun dairelerini görür.</p>
+        {hero ? (
+          <PinEditor projectId={project.id} image={mediaUrl(hero.file)} blocks={blocks.map((b) => ({ id: b.id, name: b.name, x: b.pin_x, y: b.pin_y }))} />
+        ) : (
+          <div className="notice">Önce Görseller sekmesinden bir ana görsel yükleyin.</div>
+        )}
+      </div>
+      <div className="card" style={{ display: 'grid', gap: 12 }}>
+        <h2 style={{ margin: 0 }}>Bloklar</h2>
+        <table className="t">
+          <thead>
+            <tr>
+              <th>Ad</th>
+              <th>Kat</th>
+              <th>Daire</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {blocks.map((b) => (
+              <tr key={b.id}>
+                <td colSpan={2}>
+                  <form action={updateBlock.bind(null, project.id, b.id)} className="row" style={{ flexWrap: 'nowrap' }}>
+                    <input className="input" name="name" defaultValue={b.name} />
+                    <input className="input" name="floors" defaultValue={b.floors} type="number" style={{ width: 70 }} />
+                    <button className="btn sm">Kaydet</button>
+                  </form>
+                </td>
+                <td>{b.units}</td>
+                <td>
+                  <form action={deleteBlock.bind(null, project.id, b.id)}>
+                    <button className="btn sm danger" title="Blok silinir, daireler bloksuz kalır">
+                      Sil
+                    </button>
+                  </form>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <form action={addBlock.bind(null, project.id)} className="row" style={{ flexWrap: 'nowrap' }}>
+          <input className="input" name="name" placeholder="Örn. D Blok" required />
+          <input className="input" name="floors" placeholder="Kat" type="number" style={{ width: 80 }} />
+          <button className="btn primary">Ekle</button>
+        </form>
+      </div>
+    </div>
+  );
+}
