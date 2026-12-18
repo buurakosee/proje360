@@ -1,0 +1,16 @@
+{
+  "name": "proje360",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
+  "hostRequirements": { "cpus": 2, "memory": "4gb" },
+  "onCreateCommand": "sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg && npm ci",
+  "updateContentCommand": "npm run build",
+  "postAttachCommand": "npm start",
+  "forwardPorts": [3000],
+  "portsAttributes": {
+    "3000": { "label": "proje360", "onAutoForward": "openBrowser" }
+  },
+  "containerEnv": {
+    "NODE_OPTIONS": "--disable-warning=ExperimentalWarning",
+    "NEXT_TELEMETRY_DISABLED": "1"
+  }
+}

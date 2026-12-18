@@ -36,6 +36,13 @@
 
 **Paketler:** Başlangıç (149 $), Pro (349 $), Kurumsal (799 $+). Proje/daire sınırları, yapay zekâ, daire videoları ve filigran kaldırma pakete göre açılır (`src/lib/db.ts` → `PLANS`).
 
+## Tarayıcıda hemen deneme (GitHub Codespaces)
+
+1. GitHub'da depo sayfasında yeşil **Code** düğmesine basın, **Codespaces** sekmesini seçin, **Create codespace on main** deyin.
+2. İlk açılış kurulum nedeniyle 3–5 dakika sürer (Node, FFmpeg, paketler, derleme).
+3. Kurulum bitince uygulama kendiliğinden başlar ve yeni sekmede açılır. Açılmazsa alttaki **Ports** sekmesinde 3000 numaralı portun yanındaki küre simgesine tıklayın.
+4. Demo hesaplar aşağıdaki tabloda. Kullanmadığınızda Codespace'i durdurun (ücretsiz kotayı harcamasın).
+
 ## Bilgisayarda çalıştırma
 
 Gerekenler: Node.js 22.13 veya üstü, FFmpeg.
