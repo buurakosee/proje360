@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { all, get, run, UPLOAD_DIR } from './db';
+import { makePanoThumb } from './thumbs';
 
 let done = false;
 
@@ -27,8 +28,8 @@ export function ensureBootstrap() {
 
 const DEMO_DIR = path.join(process.cwd(), 'assets', 'demo');
 
-function copyDemo(firmSlug: string, name: string): string | null {
-  const src = path.join(DEMO_DIR, name);
+function copyDemo(firmSlug: string, name: string, dir = DEMO_DIR): string | null {
+  const src = path.join(dir, name);
   if (!fs.existsSync(src)) return null;
   const rel = path.join(firmSlug, 'demo', name);
   const dest = path.join(UPLOAD_DIR, rel);
@@ -131,4 +132,91 @@ export function seedDemo() {
     ),
   );
   run('UPDATE projects SET views = 1248 WHERE id = ?', projectId);
+  seedVilla(firmId);
+}
+
+const VILLA_DIR = path.join(process.cwd(), 'assets', 'demo-villa');
+
+/** 8 villalık demo proje: gerçek 360° fotoğraflar + temsili plan ve bilgiler. */
+export function seedVilla(firmId: number) {
+  const firm = 'yildiz-yapi';
+  const projectId = run(
+    `INSERT INTO projects (firm_id, slug, name, tagline, description, city, district, address, parcel, lat, lng, delivery, phone, whatsapp, email, published, type)
+     VALUES (?, 'zeytin-villalari', 'Zeytin Villaları', 'Her villaya özel havuz, bahçe ve kış bahçesi',
+     ?, 'Kocaeli', 'Kartepe', 'Örnek Mahallesi, Zeytin Sokak', '2345 ada · 8 parsel', 40.7442, 30.0381, 'Teslime hazır',
+     '+90 262 000 00 00', '905000000000', 'satis@ornek-yildizyapi.com', 1, 'villa')`,
+    firmId,
+    'Zeytin Villaları, güvenlikli site içinde yalnızca 8 müstakil villadan oluşur. Her villanın kendi havuzu, peyzajlı bahçesi, cam kış bahçesi ve kapalı otoparkı vardır. Zemin katta bahçeye ve havuza açılan geniş salon, hamamlı ve giyinme odalı ebeveyn yatak odası; üst katta yatak odaları ve balkonlar yer alır. Villalar teslime hazırdır; 360° tur ile her odayı şimdi gezebilirsiniz. (Demo proje — proje adı, firma, fiyat ve ölçüler temsilidir; 360° fotoğraflar gerçek bir villaya aittir.)',
+  ).id;
+
+  const photos: [string, string][] = [
+    ['dis-havuz-cephe.jpg', 'Havuz ve villa cephesi'],
+    ['salon-havuz-manzarasi.jpg', 'Havuza açılan salon'],
+    ['dis-bahce-palmiye.jpg', 'Bahçe ve havuz'],
+    ['dis-bahce-havuz.jpg', 'Peyzajlı bahçe'],
+    ['dis-kis-bahcesi.jpg', 'Cam kış bahçesi'],
+    ['ebeveyn-yatak-odasi.jpg', 'Bahçeye açılan ebeveyn yatak odası'],
+    ['giris-holu.jpg', 'Giriş holü ve mutfak'],
+    ['merdiven.jpg', 'Merdiven ve galeri boşluğu'],
+    ['hamam.jpg', 'Hamam'],
+  ];
+  let heroId: number | null = null;
+  photos.forEach(([file, title], i) => {
+    const rel = copyPhoto(firm, file);
+    if (!rel) return;
+    const id = run("INSERT INTO media (project_id, kind, file, title, sort) VALUES (?, 'image', ?, ?, ?)", projectId, rel, title, i).id;
+    if (i === 0) heroId = id;
+  });
+  if (heroId) run('UPDATE projects SET hero_media_id = ? WHERE id = ?', heroId, projectId);
+  const site = copyDemo(firm, 'vaziyet-plani.jpg', VILLA_DIR);
+  if (site) run("INSERT INTO media (project_id, kind, file, title) VALUES (?, 'siteplan', ?, 'Vaziyet planı')", projectId, site);
+  const planA = copyDemo(firm, 'plan-tip-a.png', VILLA_DIR);
+  const planB = copyDemo(firm, 'plan-tip-b.png', VILLA_DIR);
+  const planAId = planA ? run("INSERT INTO media (project_id, kind, file, title) VALUES (?, 'plan', ?, 'Tip A · 5+1 kat planı')", projectId, planA).id : null;
+  const planBId = planB ? run("INSERT INTO media (project_id, kind, file, title) VALUES (?, 'plan', ?, 'Tip B · 4+1 kat planı')", projectId, planB).id : null;
+
+  const panos: [string, string][] = [
+    ['03', 'Havuz başı'], ['02', 'Bahçe ve havuz'], ['04', 'Bahçe'], ['05', 'Kış bahçesi'], ['01', 'Yan bahçe'],
+    ['06', 'Salon'], ['07', 'Giriş holü ve mutfak'], ['10', 'Ebeveyn yatak odası'], ['09', 'Giyinme odası'], ['08', 'Hamam'],
+    ['12', 'Koridor'], ['11', 'Yatak odası 1'], ['13', 'Yatak odası 2'], ['14', 'Yatak odası 3'], ['15', 'Banyo'], ['16', 'Merdiven ve üst kat'],
+  ];
+  panos.forEach(([n, title], i) => {
+    const rel = copyDemo(firm, `${n}.jpg`, path.join(VILLA_DIR, 'pano'));
+    if (!rel) return;
+    run("INSERT INTO media (project_id, kind, file, title, sort) VALUES (?, 'pano', ?, ?, ?)", projectId, rel, title, i);
+    makePanoThumb(rel);
+  });
+
+  // 8 villa: konumlar vaziyet planındaki villa çatılarıyla eşleşir (yüzde)
+  const villas: [number, number, number, string, number, number, number, string][] = [
+    // no, pin_x, pin_y, tip, kapalı m², arsa m², fiyat, durum
+    [1, 15.6, 18.5, 'A', 285, 640, 34_500_000, 'satildi'],
+    [2, 36.5, 18.5, 'B', 248, 580, 29_800_000, 'satilik'],
+    [3, 57.3, 18.5, 'A', 285, 620, 34_200_000, 'opsiyonlu'],
+    [4, 78.1, 18.5, 'B', 248, 600, 30_400_000, 'satilik'],
+    [5, 15.6, 79.6, 'A', 285, 690, 35_900_000, 'satilik'],
+    [6, 36.5, 79.6, 'B', 248, 610, 30_100_000, 'satildi'],
+    [7, 57.3, 79.6, 'A', 285, 650, 34_900_000, 'satilik'],
+    [8, 78.1, 79.6, 'B', 248, 700, 31_500_000, 'satilik'],
+  ];
+  for (const [no, x, y, tip, gross, land, price, status] of villas) {
+    run(
+      `INSERT INTO units (project_id, code, floor, rooms, gross_m2, net_m2, facade, price, status, plan_media_id, land_m2, pool, storeys, pin_x, pin_y)
+       VALUES (?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, 1, 2, ?, ?)`,
+      projectId, `Villa ${no}`, tip === 'A' ? '5+1' : '4+1', gross, Math.round(gross * 0.82), no <= 4 ? 'Güney' : 'Kuzey-Güney', price, status,
+      tip === 'A' ? planAId : planBId, land, x, y,
+    );
+  }
+  const pois: [string, string, number][] = [
+    ['İlkokul', 'Eğitim', 0.9], ['Market', 'Alışveriş', 1.1], ['Sağlık merkezi', 'Sağlık', 1.8], ['Sapanca Gölü', 'Doğa', 5.5],
+    ['Kartepe Teleferik', 'Doğa', 9], ['Anadolu Otoyolu bağlantısı', 'Ulaşım', 4], ['İzmit merkezi', 'Merkez', 16],
+  ];
+  for (const [name, cat, km] of pois) run('INSERT INTO pois (project_id, name, category, distance_km) VALUES (?, ?, ?, ?)', projectId, name, cat, km);
+  const v2 = get<{ id: number }>("SELECT id FROM units WHERE project_id = ? AND code = 'Villa 2'", projectId);
+  run("INSERT INTO leads (project_id, unit_id, name, phone, message, status, source, score, kvkk) VALUES (?, ?, 'Selin D.', '+90 535 000 00 04', 'Villa 2 için hafta sonu yerinde görmek istiyoruz. Peşin ödemede indirim var mı?', 'yeni', 'instagram', 'sicak', 1)", projectId, v2?.id ?? null);
+  run('UPDATE projects SET views = 864 WHERE id = ?', projectId);
+}
+
+function copyPhoto(firmSlug: string, file: string) {
+  return copyDemo(firmSlug, file, path.join(VILLA_DIR, 'photos'));
 }

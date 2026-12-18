@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { all, get, run, formatPrice, PLANS, UPLOAD_DIR, VIDEO_DIR, type Firm, type Media, type Project, type Unit, type Video } from './db';
+import { all, get, run, formatPrice, PLANS, slugify, UPLOAD_DIR, VIDEO_DIR, type Firm, type Media, type Project, type Unit, type Video } from './db';
 
 export const VIDEO_FORMATS: Record<string, { label: string; w: number; h: number; hint: string }> = {
   yatay: { label: 'Yatay 16:9 (YouTube, web, TV)', w: 1920, h: 1080, hint: '1920×1080' },
@@ -71,7 +71,9 @@ async function renderVideo(videoId: number, opts: { watermark: boolean }) {
   const subtitle = txt(
     'sub.txt',
     unit
-      ? `${unit.rooms} · ${unit.gross_m2} m² · ${unit.floor === 0 ? 'Zemin' : unit.floor + '. kat'}${project.show_prices && unit.price ? ' · ' + formatPrice(unit.price, project.currency) : ''}`
+      ? project.type === 'villa'
+        ? `${unit.rooms} · ${unit.gross_m2} m² · ${unit.land_m2} m² arsa${unit.pool ? ' · Havuzlu' : ''}${project.show_prices && unit.price ? ' · ' + formatPrice(unit.price, project.currency) : ''}`
+        : `${unit.rooms} · ${unit.gross_m2} m² · ${unit.floor === 0 ? 'Zemin' : unit.floor + '. kat'}${project.show_prices && unit.price ? ' · ' + formatPrice(unit.price, project.currency) : ''}`
       : [project.district, project.city].filter(Boolean).join(', ') + (project.delivery ? `  ·  Teslim: ${project.delivery}` : ''),
   );
   const tagline = txt('tag.txt', unit ? project.name : project.tagline || ' ');
@@ -151,7 +153,7 @@ async function renderVideo(videoId: number, opts: { watermark: boolean }) {
     f.push(chain + ',format=yuv420p[vout]');
   }
 
-  const fileName = `${project.slug}-${video.format}${unit ? '-' + unit.code.toLowerCase() : ''}-${videoId}.mp4`;
+  const fileName = `${project.slug}-${video.format}${unit ? '-' + slugify(unit.code) : ''}-${videoId}.mp4`;
   const outPath = path.join(VIDEO_DIR, fileName);
   args.push(
     '-filter_complex', f.join(';'),

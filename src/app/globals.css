@@ -197,3 +197,29 @@ table.t input.input, table.t select.input { padding: 6px 8px; border-radius: 8px
 .thumb .b { padding: 8px 10px; display: grid; gap: 6px; font-size: 13px; }
 video.preview { width: 100%; border-radius: 12px; background: #000; }
 .main > header > div { min-width: 0; }
+
+/* ---------- 360° tur ---------- */
+.pano { position: relative; width: 100%; border-radius: 18px; overflow: hidden; background: #0c1715; user-select: none; }
+.pano:fullscreen { border-radius: 0; height: 100vh !important; }
+.pano-top { position: absolute; top: 14px; left: 14px; right: 14px; display: flex; justify-content: space-between; align-items: center; z-index: 3; pointer-events: none; }
+.pano-top > * { pointer-events: auto; }
+.pano-title { color: #fff; padding: 8px 16px; font-size: 14px; }
+.pano-title b { color: var(--gold); margin-right: 6px; }
+.pano-btn { color: #fff; width: 40px; height: 40px; font-size: 20px; cursor: pointer; display: grid; place-items: center; }
+.pano-btn:hover { background: rgba(255, 255, 255, 0.2); }
+.pano-loading { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; z-index: 2; background: rgba(12, 23, 21, 0.4); pointer-events: none; }
+.pano-strip { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; display: flex; gap: 8px; padding: 12px 14px; overflow-x: auto; background: linear-gradient(transparent, rgba(8, 16, 14, 0.75)); }
+.pano-strip button { flex: 0 0 auto; width: 112px; border: 0; background: none; color: #fff; font-size: 12px; cursor: pointer; display: grid; gap: 4px; padding: 0; text-align: left; opacity: 0.8; }
+.pano-strip button span { display: block; height: 64px; border-radius: 10px; background-size: cover; background-position: center; border: 2px solid transparent; }
+.pano-strip button.on { opacity: 1; }
+.pano-strip button.on span { border-color: var(--gold); }
+.pano-hint { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); color: #fff; font-size: 12px; opacity: 0.7; z-index: 2; pointer-events: none; }
+
+/* ---------- Vaziyet planı ---------- */
+.siteplan { position: relative; border-radius: 18px; overflow: hidden; margin: 26px 0 10px; box-shadow: 0 20px 40px rgba(18, 48, 43, 0.15); }
+.siteplan img { width: 100%; }
+.vpin { position: absolute; transform: translate(-50%, -50%); border: 0; cursor: pointer; border-radius: 999px; padding: 7px 14px 7px 8px; font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 8px; color: #fff; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3); transition: transform 0.15s; white-space: nowrap; }
+.vpin:hover { transform: translate(-50%, -50%) scale(1.08); }
+.vpin i { width: 10px; height: 10px; border-radius: 50%; background: #fff; }
+.vpin small { font-weight: 500; opacity: 0.85; }
+@media (max-width: 860px) { .vpin { padding: 4px 8px; font-size: 11px; } .vpin small { display: none; } }

@@ -13,6 +13,7 @@ export default async function Videos({ params, searchParams }: { params: Promise
   const videos = all<Video & { unit_code: string | null }>('SELECT v.*, u.code AS unit_code FROM videos v LEFT JOIN units u ON u.id = v.unit_id WHERE v.project_id = ? ORDER BY v.id DESC', project.id);
   const units = all<Unit>("SELECT * FROM units WHERE project_id = ? AND status != 'satildi' ORDER BY code", project.id);
   const plan = PLANS[firm.plan] ?? PLANS.baslangic;
+  const villa = project.type === 'villa';
   const mustWatermark = watermarkRequired(firm);
   const busy = videos.some((v) => v.status === 'kuyrukta' || v.status === 'hazirlaniyor');
 
@@ -43,11 +44,11 @@ export default async function Videos({ params, searchParams }: { params: Promise
               <option value="">Proje tanıtımı</option>
               {units.map((u) => (
                 <option key={u.id} value={u.id}>
-                  Daire {u.code} · {u.rooms}
+                  {villa ? u.code : `Daire ${u.code}`} · {u.rooms}
                 </option>
               ))}
             </select>
-            {!plan.unitVideos && <small>Daire videoları Pro pakette.</small>}
+            {!plan.unitVideos && <small>{villa ? 'Villa' : 'Daire'} videoları Pro pakette.</small>}
           </label>
           <label className="field">
             Filigran
@@ -72,7 +73,7 @@ export default async function Videos({ params, searchParams }: { params: Promise
             )}
             <div className="b">
               <div className="spread">
-                <b>{v.unit_code ? `Daire ${v.unit_code}` : 'Proje tanıtımı'}</b>
+                <b>{v.unit_code ? (villa ? v.unit_code : `Daire ${v.unit_code}`) : 'Proje tanıtımı'}</b>
                 <span className="badge">{VIDEO_FORMATS[v.format]?.hint}</span>
               </div>
               <span className="muted small">

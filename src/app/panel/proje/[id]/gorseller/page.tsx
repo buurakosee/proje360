@@ -8,6 +8,7 @@ export default async function Images({ params }: { params: Promise<{ id: string 
   const media = all<Media>('SELECT * FROM media WHERE project_id = ? ORDER BY kind, sort, id', project.id);
   const images = media.filter((m) => m.kind === 'image');
   const plans = media.filter((m) => m.kind === 'plan');
+  const sitePlans = media.filter((m) => m.kind === 'siteplan');
   const upload = uploadMedia.bind(null, project.id);
 
   const Grid = ({ items }: { items: Media[] }) => (
@@ -49,13 +50,14 @@ export default async function Images({ params }: { params: Promise<{ id: string 
       <div className="card">
         <h2>Görsel yükle</h2>
         <p className="muted small">
-          Drone fotoğrafı, render, iç mekân ve kat planlarını yükleyin. Ana görsel, sayfanın açılışında ve videoların ilk sahnesinde kullanılır; blok işaretleri de bu görselin üzerine konur. En iyi sonuç için 1920 piksel genişliğinde yatay görseller kullanın.
+          Drone fotoğrafı, render, iç mekân, kat planı ve vaziyet planı yükleyin (360° fotoğraflar için 360° Tur sekmesini kullanın). Ana görsel, sayfanın açılışında ve videoların ilk sahnesinde kullanılır; blok işaretleri de bu görselin üzerine konur. En iyi sonuç için 1920 piksel genişliğinde yatay görseller kullanın.
         </p>
         <form action={upload} className="row">
           <input type="file" name="files" accept="image/jpeg,image/png,image/webp" multiple required className="input" style={{ maxWidth: 380 }} />
           <select name="kind" className="input" style={{ maxWidth: 200 }}>
             <option value="image">Proje görseli</option>
             <option value="plan">Kat planı</option>
+            <option value="siteplan">Vaziyet / yerleşim planı</option>
           </select>
           <button className="btn primary">Yükle</button>
         </form>
@@ -63,6 +65,11 @@ export default async function Images({ params }: { params: Promise<{ id: string 
       <div className="card">
         <h2>Proje görselleri ({images.length})</h2>
         {images.length ? <Grid items={images} /> : <p className="muted">Henüz görsel yok.</p>}
+      </div>
+      <div className="card">
+        <h2>Vaziyet planı</h2>
+        <p className="muted small">Sitenin üstten görünüşü. Villa projelerinde alıcı bu plandaki villalara tıklar; işaretleri Yerleşim sekmesinden koyarsınız. Yeni yüklenen plan eskisinin yerine geçer.</p>
+        {sitePlans.length ? <Grid items={sitePlans} /> : <p className="muted">Henüz vaziyet planı yok.</p>}
       </div>
       <div className="card">
         <h2>Kat planları ({plans.length})</h2>

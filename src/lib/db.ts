@@ -125,6 +125,21 @@ CREATE INDEX IF NOT EXISTS idx_units_project ON units(project_id);
 CREATE INDEX IF NOT EXISTS idx_leads_project ON leads(project_id);
 `;
 
+/** Eski veritabanlarına yeni sütunları ekler (sütun yoksa). */
+function migrate(db: DatabaseSync) {
+  const add = (table: string, col: string, def: string) => {
+    const cols = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+    if (!cols.some((c) => c.name === col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
+  };
+  add('projects', 'type', "TEXT NOT NULL DEFAULT 'apartman'");
+  add('units', 'land_m2', 'REAL NOT NULL DEFAULT 0');
+  add('units', 'pool', 'INTEGER NOT NULL DEFAULT 0');
+  add('units', 'storeys', 'INTEGER NOT NULL DEFAULT 0');
+  add('units', 'pin_x', 'REAL');
+  add('units', 'pin_y', 'REAL');
+  add('media', 'unit_id', 'INTEGER');
+}
+
 declare global {
   // eslint-disable-next-line no-var
   var __p360db: DatabaseSync | undefined;
@@ -137,6 +152,7 @@ function open(): DatabaseSync {
   const db = new DatabaseSync(path.join(DATA_DIR, 'proje360.db'));
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   db.exec(SCHEMA);
+  migrate(db);
   return db;
 }
 
@@ -165,14 +181,19 @@ export type Project = {
   id: number; firm_id: number; slug: string; name: string; tagline: string; description: string;
   city: string; district: string; address: string; parcel: string; lat: number | null; lng: number | null;
   delivery: string; phone: string; whatsapp: string; email: string; currency: string; show_prices: number;
-  hero_media_id: number | null; custom_domain: string | null; published: number; views: number; created_at: string;
+  hero_media_id: number | null; custom_domain: string | null; published: number; views: number; created_at: string; type: string;
 };
 export type Block = { id: number; project_id: number; name: string; floors: number; pin_x: number | null; pin_y: number | null };
 export type Unit = {
   id: number; project_id: number; block_id: number | null; code: string; floor: number; rooms: string;
   gross_m2: number; net_m2: number; facade: string; price: number; status: string; plan_media_id: number | null; views: number; note: string;
+  land_m2: number; pool: number; storeys: number; pin_x: number | null; pin_y: number | null;
 };
-export type Media = { id: number; project_id: number; kind: string; file: string; title: string; sort: number };
+export type Media = { id: number; project_id: number; kind: string; file: string; title: string; sort: number; unit_id: number | null };
+
+/** Medya türleri: image = proje görseli, plan = kat planı, siteplan = vaziyet planı, pano = 360° fotoğraf */
+export const MEDIA_KINDS: Record<string, string> = { image: 'Proje görseli', plan: 'Kat planı', siteplan: 'Vaziyet planı', pano: '360° fotoğraf' };
+export const PROJECT_TYPES: Record<string, string> = { apartman: 'Apartman / blok', villa: 'Villa' };
 export type Poi = { id: number; project_id: number; name: string; category: string; distance_km: number };
 export type Lead = {
   id: number; project_id: number; unit_id: number | null; name: string; phone: string; email: string; message: string;

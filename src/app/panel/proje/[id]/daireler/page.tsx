@@ -13,6 +13,7 @@ export default async function Units({ params, searchParams }: { params: Promise<
   const allUnits = all<Unit>('SELECT status, price FROM units WHERE project_id = ?', project.id);
   const sum = (s: string) => allUnits.filter((u) => u.status === s);
   const plan = PLANS[firm.plan] ?? PLANS.baslangic;
+  const villa = project.type === 'villa';
   const base = `/panel/proje/${project.id}/daireler`;
 
   return (
@@ -39,7 +40,7 @@ export default async function Units({ params, searchParams }: { params: Promise<
 
       <div className="card" style={{ overflowX: 'auto' }}>
         <div className="spread" style={{ marginBottom: 8 }}>
-          <h2 style={{ margin: 0 }}>Daireler ({units.length})</h2>
+          <h2 style={{ margin: 0 }}>{villa ? 'Villalar' : 'Daireler'} ({units.length})</h2>
           <div className="row">
             <a className={`btn sm ${!blok ? 'primary' : ''}`} href={base}>
               Tümü
@@ -61,6 +62,9 @@ export default async function Units({ params, searchParams }: { params: Promise<
               <th>Brüt m²</th>
               <th>Net m²</th>
               <th>Cephe</th>
+              {villa && <th>Arsa m²</th>}
+              {villa && <th>Kat</th>}
+              {villa && <th>Havuz</th>}
               <th>Fiyat ({project.currency})</th>
               <th>Durum</th>
               <th>Plan</th>
@@ -102,6 +106,21 @@ export default async function Units({ params, searchParams }: { params: Promise<
                   <td>
                     <input form={f} className="input" name="facade" defaultValue={u.facade} style={{ width: 100 }} />
                   </td>
+                  {villa && (
+                    <td>
+                      <input form={f} className="input" name="land_m2" defaultValue={u.land_m2} style={{ width: 70 }} />
+                    </td>
+                  )}
+                  {villa && (
+                    <td>
+                      <input form={f} className="input" name="storeys" type="number" defaultValue={u.storeys} style={{ width: 56 }} />
+                    </td>
+                  )}
+                  {villa && (
+                    <td style={{ textAlign: 'center' }}>
+                      <input form={f} type="checkbox" name="pool" defaultChecked={!!u.pool} />
+                    </td>
+                  )}
                   <td>
                     <input form={f} className="input" name="price" defaultValue={u.price} style={{ width: 110 }} />
                   </td>
@@ -144,9 +163,9 @@ export default async function Units({ params, searchParams }: { params: Promise<
 
       <div className="grid2" style={{ alignItems: 'start' }}>
         <form action={addUnit.bind(null, project.id)} className="card" style={{ display: 'grid', gap: 10 }}>
-          <h2 style={{ margin: 0 }}>Daire ekle</h2>
+          <h2 style={{ margin: 0 }}>{villa ? 'Villa ekle' : 'Daire ekle'}</h2>
           <div className="grid3" style={{ gap: 10 }}>
-            <input className="input" name="code" placeholder="Kod (A12)" required />
+            <input className="input" name="code" placeholder={villa ? 'Ad (Villa 9)' : 'Kod (A12)'} required />
             <select className="input" name="block_id">
               <option value="">Blok</option>
               {blocks.map((b) => (

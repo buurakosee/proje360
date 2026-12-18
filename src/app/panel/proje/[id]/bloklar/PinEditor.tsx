@@ -1,11 +1,11 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { saveBlockPin } from '../../../actions';
+import { saveBlockPin, saveUnitPin } from '../../../actions';
 
 type B = { id: number; name: string; x: number | null; y: number | null };
 
-export default function PinEditor({ projectId, image, blocks }: { projectId: number; image: string; blocks: B[] }) {
+export default function PinEditor({ projectId, image, blocks, mode = 'block' }: { projectId: number; image: string; blocks: B[]; mode?: 'block' | 'unit' }) {
   const [pins, setPins] = useState(blocks);
   const [sel, setSel] = useState<number | null>(blocks[0]?.id ?? null);
   const [pending, start] = useTransition();
@@ -15,7 +15,7 @@ export default function PinEditor({ projectId, image, blocks }: { projectId: num
     const x = ((e.clientX - r.left) / r.width) * 100;
     const y = ((e.clientY - r.top) / r.height) * 100;
     setPins((ps) => ps.map((p) => (p.id === sel ? { ...p, x, y } : p)));
-    start(() => saveBlockPin(projectId, sel, x, y));
+    start(() => (mode === 'unit' ? saveUnitPin(projectId, sel, x, y) : saveBlockPin(projectId, sel, x, y)));
   }
   return (
     <div style={{ display: 'grid', gap: 10 }}>

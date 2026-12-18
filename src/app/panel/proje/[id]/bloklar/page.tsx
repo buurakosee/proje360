@@ -1,5 +1,5 @@
 import { requireProject } from '@/lib/auth';
-import { all, get, mediaUrl, type Block, type Media } from '@/lib/db';
+import { all, get, mediaUrl, type Block, type Media, type Unit } from '@/lib/db';
 import { addBlock, deleteBlock, updateBlock } from '../../../actions';
 import PinEditor from './PinEditor';
 
@@ -8,6 +8,21 @@ export default async function Blocks({ params }: { params: Promise<{ id: string 
   const { project } = await requireProject(Number(id));
   const blocks = all<Block & { units: number }>('SELECT b.*, (SELECT COUNT(*) FROM units u WHERE u.block_id = b.id) AS units FROM blocks b WHERE b.project_id = ? ORDER BY b.name', project.id);
   const hero = project.hero_media_id ? get<Media>('SELECT * FROM media WHERE id = ?', project.hero_media_id) : undefined;
+  if (project.type === 'villa') {
+    const site = get<Media>("SELECT * FROM media WHERE project_id = ? AND kind = 'siteplan' LIMIT 1", project.id);
+    const units = all<Unit>('SELECT * FROM units WHERE project_id = ? ORDER BY id', project.id);
+    return (
+      <div className="card">
+        <h2>Villaları yerleşim planında işaretleyin</h2>
+        <p className="muted small">Bir villa seçin, sonra vaziyet planında o villanın üzerine tıklayın. Alıcı bu işarete tıklayınca villanın bilgileri açılır. Villaları Villalar sekmesinden eklersiniz.</p>
+        {site ? (
+          <PinEditor mode="unit" projectId={project.id} image={mediaUrl(site.file)} blocks={units.map((u) => ({ id: u.id, name: u.code, x: u.pin_x, y: u.pin_y }))} />
+        ) : (
+          <div className="notice">Önce Görseller sekmesinden bir vaziyet planı yükleyin (sitenin üstten görünüşü).</div>
+        )}
+      </div>
+    );
+  }
   return (
     <div className="grid2" style={{ gridTemplateColumns: '1.6fr 1fr', alignItems: 'start' }}>
       <div className="card">

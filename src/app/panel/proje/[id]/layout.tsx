@@ -8,8 +8,9 @@ export default async function ProjectLayout({ children, params }: { children: Re
   const tabs: [string, string][] = [
     ['', 'Genel'],
     ['/gorseller', 'Görseller'],
-    ['/bloklar', 'Bloklar'],
-    ['/daireler', 'Daireler'],
+    ['/bloklar', project.type === 'villa' ? 'Yerleşim' : 'Bloklar'],
+    ['/daireler', project.type === 'villa' ? 'Villalar' : 'Daireler'],
+    ['/tur', '360° Tur'],
     ['/konum', 'Konum'],
     ['/videolar', 'Videolar'],
     ['/yayin', 'Yayın ve alan adı'],

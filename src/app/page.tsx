@@ -24,7 +24,7 @@ export default function Home() {
           <a className="btn ghost" href="#fiyatlar">
             Fiyatlar
           </a>
-          <Link className="btn" href="/p/defne-konaklari">
+          <Link className="btn" href="/p/zeytin-villalari">
             Demo proje
           </Link>
           <Link className="btn primary" href="/giris">
@@ -45,7 +45,7 @@ export default function Home() {
             İnteraktif proje sitesi, daire seçici, yapay zekâ satış asistanı, talep yönetimi ve hazır tanıtım videoları. Hepsi tek panelde, kod bilmeden.
           </p>
           <div className="row" style={{ marginTop: 24 }}>
-            <Link className="btn primary" href="/p/defne-konaklari" style={{ padding: '12px 22px' }}>
+            <Link className="btn primary" href="/p/zeytin-villalari" style={{ padding: '12px 22px' }}>
               Demo projeyi gez
             </Link>
             <Link className="btn" href="/giris" style={{ padding: '12px 22px' }}>
@@ -53,7 +53,7 @@ export default function Home() {
             </Link>
           </div>
         </div>
-        <Link href="/p/defne-konaklari" className="mk-shot">
+        <Link href="/p/zeytin-villalari" className="mk-shot">
           <img src="/demo-hero.jpg" alt="Demo proje görünümü" />
         </Link>
       </section>

@@ -7,7 +7,8 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { hashPassword, requireFirmUser, requireProject } from '@/lib/auth';
 import { writeContent, type WriteKind } from '@/lib/ai';
-import { all, get, LEAD_STATUS, PLANS, run, slugify, UNIT_STATUS, UPLOAD_DIR, VIDEO_DIR, type Media, type Video } from '@/lib/db';
+import { all, get, LEAD_STATUS, MEDIA_KINDS, PLANS, PROJECT_TYPES, run, slugify, UNIT_STATUS, UPLOAD_DIR, VIDEO_DIR, type Media, type Video } from '@/lib/db';
+import { makePanoThumb } from '@/lib/thumbs';
 import { startVideoJob, VIDEO_FORMATS, watermarkRequired } from '@/lib/video';
 
 const str = (fd: FormData, k: string, max = 2000) => String(fd.get(k) ?? '').trim().slice(0, max);
@@ -51,13 +52,13 @@ export async function saveProject(projectId: number, fd: FormData) {
   const lat = str(fd, 'lat'), lng = str(fd, 'lng');
   run(
     `UPDATE projects SET name = ?, tagline = ?, description = ?, city = ?, district = ?, address = ?, parcel = ?, lat = ?, lng = ?, delivery = ?,
-     phone = ?, whatsapp = ?, email = ?, currency = ?, show_prices = ? WHERE id = ?`,
+     phone = ?, whatsapp = ?, email = ?, currency = ?, show_prices = ?, type = ? WHERE id = ?`,
     str(fd, 'name', 120), str(fd, 'tagline', 200), str(fd, 'description', 4000), str(fd, 'city', 80), str(fd, 'district', 80), str(fd, 'address', 300),
     str(fd, 'parcel', 120), lat ? Number(lat.replace(',', '.')) : null, lng ? Number(lng.replace(',', '.')) : null, str(fd, 'delivery', 60),
     str(fd, 'phone', 40), str(fd, 'whatsapp', 40).replace(/\D/g, ''), str(fd, 'email', 160), ['TRY', 'USD', 'EUR'].includes(str(fd, 'currency')) ? str(fd, 'currency') : 'TRY',
-    fd.get('show_prices') ? 1 : 0, projectId,
+    fd.get('show_prices') ? 1 : 0, PROJECT_TYPES[str(fd, 'type')] ? str(fd, 'type') : 'apartman', projectId,
   );
-  revalidatePath(`/panel/proje/${projectId}`);
+  revalidatePath(`/panel/proje/${projectId}`, 'layout');
   redirect(`/panel/proje/${projectId}?kaydedildi=1`);
 }
 
@@ -86,20 +87,24 @@ export async function deleteProject(projectId: number) {
 // ---------- Görseller ----------
 export async function uploadMedia(projectId: number, fd: FormData) {
   const { firm, project } = await requireProject(projectId);
-  const kind = str(fd, 'kind') === 'plan' ? 'plan' : 'image';
+  const kind = MEDIA_KINDS[str(fd, 'kind')] ? str(fd, 'kind') : 'image';
   const files = fd.getAll('files').filter((f): f is File => f instanceof File && f.size > 0);
   let sort = get<{ m: number }>('SELECT COALESCE(MAX(sort), 0) AS m FROM media WHERE project_id = ?', projectId)!.m;
   for (const f of files) {
     const rel = await saveUpload(f, firm.slug, String(projectId));
     const id = run('INSERT INTO media (project_id, kind, file, title, sort) VALUES (?, ?, ?, ?, ?)', projectId, kind, rel, path.parse(f.name).name.slice(0, 80), ++sort).id;
     if (kind === 'image' && !project.hero_media_id) run('UPDATE projects SET hero_media_id = ? WHERE id = ?', id, projectId);
+    if (kind === 'siteplan') run("DELETE FROM media WHERE project_id = ? AND kind = 'siteplan' AND id != ?", projectId, id);
+    if (kind === 'pano') makePanoThumb(rel);
   }
   revalidatePath(`/panel/proje/${projectId}/gorseller`);
 }
 
 export async function updateMedia(projectId: number, mediaId: number, fd: FormData) {
   await requireProject(projectId);
-  run('UPDATE media SET title = ?, sort = ? WHERE id = ? AND project_id = ?', str(fd, 'title', 120), num(fd, 'sort'), mediaId, projectId);
+  const unitId = num(fd, 'unit_id') || null;
+  const okUnit = unitId && get('SELECT id FROM units WHERE id = ? AND project_id = ?', unitId, projectId) ? unitId : null;
+  run('UPDATE media SET title = ?, sort = ?, unit_id = ? WHERE id = ? AND project_id = ?', str(fd, 'title', 120), num(fd, 'sort'), okUnit, mediaId, projectId);
   revalidatePath(`/panel/proje/${projectId}/gorseller`);
 }
 
@@ -117,6 +122,7 @@ export async function deleteMedia(projectId: number, mediaId: number) {
   run('UPDATE units SET plan_media_id = NULL WHERE plan_media_id = ?', mediaId);
   if (project.hero_media_id === mediaId) run("UPDATE projects SET hero_media_id = (SELECT id FROM media WHERE project_id = ? AND kind = 'image' ORDER BY sort LIMIT 1) WHERE id = ?", projectId, projectId);
   fs.rmSync(path.join(UPLOAD_DIR, m.file), { force: true });
+  fs.rmSync(path.join(UPLOAD_DIR, `${m.file}.thumb.jpg`), { force: true });
   revalidatePath(`/panel/proje/${projectId}/gorseller`);
 }
 
@@ -130,6 +136,12 @@ export async function addBlock(projectId: number, fd: FormData) {
 export async function saveBlockPin(projectId: number, blockId: number, x: number, y: number) {
   await requireProject(projectId);
   run('UPDATE blocks SET pin_x = ?, pin_y = ? WHERE id = ? AND project_id = ?', Math.round(x * 10) / 10, Math.round(y * 10) / 10, blockId, projectId);
+  revalidatePath(`/panel/proje/${projectId}/bloklar`);
+}
+
+export async function saveUnitPin(projectId: number, unitId: number, x: number, y: number) {
+  await requireProject(projectId);
+  run('UPDATE units SET pin_x = ?, pin_y = ? WHERE id = ? AND project_id = ?', Math.round(x * 10) / 10, Math.round(y * 10) / 10, unitId, projectId);
   revalidatePath(`/panel/proje/${projectId}/bloklar`);
 }
 
@@ -171,6 +183,7 @@ export async function updateUnit(projectId: number, unitId: number, fd: FormData
     num(fd, 'block_id') || null, str(fd, 'code', 20), num(fd, 'floor'), str(fd, 'rooms', 10), num(fd, 'gross_m2'), num(fd, 'net_m2'), str(fd, 'facade', 40),
     num(fd, 'price'), status, num(fd, 'plan_media_id') || null, unitId, projectId,
   );
+  if (fd.has('land_m2')) run('UPDATE units SET land_m2 = ?, pool = ?, storeys = ? WHERE id = ? AND project_id = ?', num(fd, 'land_m2'), fd.get('pool') ? 1 : 0, num(fd, 'storeys'), unitId, projectId);
   revalidatePath(`/panel/proje/${projectId}/daireler`);
 }
 

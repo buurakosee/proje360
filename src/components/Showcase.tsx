@@ -1,7 +1,10 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import type { ShowcaseData } from '@/lib/showcase';
+
+const PanoViewer = dynamic(() => import('./PanoViewer'), { ssr: false, loading: () => <div className="pano" style={{ height: 560 }} /> });
 
 const STATUS: Record<string, { label: string; color: string }> = {
   satilik: { label: 'Satılık', color: '#2f9e6e' },
@@ -16,7 +19,11 @@ function price(v: number, cur: string) {
 const floorName = (f: number) => (f === 0 ? 'Zemin kat' : f < 0 ? 'Bodrum' : `${f}. kat`);
 
 export default function Showcase({ data, preview = false }: { data: ShowcaseData; preview?: boolean }) {
-  const { project: p, firm, images, blocks, units, pois } = data;
+  const { project: p, firm, images, blocks, units, pois, panoramas, sitePlan } = data;
+  const villa = p.type === 'villa';
+  const word = villa ? 'Villa' : 'Daire';
+  const [tourStart, setTourStart] = useState(0);
+  const tourRef = useRef<HTMLDivElement>(null);
   const [scene, setScene] = useState(0);
   const [block, setBlock] = useState<number | 'all'>('all');
   const [rooms, setRooms] = useState<string>('all');
@@ -59,7 +66,8 @@ export default function Showcase({ data, preview = false }: { data: ShowcaseData
             </span>
           </a>
           <nav className="sc-nav glass">
-            <a href="#daireler">Daireler</a>
+            <a href="#daireler">{villa ? 'Villalar' : 'Daireler'}</a>
+            {panoramas.length > 0 && <a href="#tur">360° Tur</a>}
             <a href="#galeri">Galeri</a>
             <a href="#konum">Konum</a>
             <a href="#iletisim">İletişim</a>
@@ -94,8 +102,13 @@ export default function Showcase({ data, preview = false }: { data: ShowcaseData
           <p>{p.tagline}</p>
           <div className="row" style={{ marginTop: 18 }}>
             <a className="btn gold" href="#daireler">
-              Daireleri incele
+              {villa ? 'Villaları incele' : 'Daireleri incele'}
             </a>
+            {panoramas.length > 0 && (
+              <a className="btn glass" style={{ color: '#fff' }} href="#tur">
+                360° turu başlat
+              </a>
+            )}
             <a className="btn glass" style={{ color: '#fff' }} href="#iletisim">
               Randevu al
             </a>
@@ -115,15 +128,30 @@ export default function Showcase({ data, preview = false }: { data: ShowcaseData
 
       <section className="sc-section" id="daireler" ref={unitsRef}>
         <div className="sc-wrap">
-          <h2 className="serif">Daireler</h2>
+          <h2 className="serif">{villa ? 'Villalar' : 'Daireler'}</h2>
           <p className="sc-lead">
-            {units.length} daire · <b style={{ color: STATUS.satilik.color }}>{counts.satilik} satılık</b>
-            {counts.opsiyonlu ? <> · {counts.opsiyonlu} opsiyonlu</> : null} · {counts.satildi} satıldı. Bir daireye tıklayarak planını, metrekarelerini ve ödeme seçeneklerini görün.
+            {units.length} {word.toLocaleLowerCase('tr')} · <b style={{ color: STATUS.satilik.color }}>{counts.satilik} satılık</b>
+            {counts.opsiyonlu ? <> · {counts.opsiyonlu} opsiyonlu</> : null} · {counts.satildi} satıldı. {villa ? 'Yerleşim planında bir villaya' : 'Bir daireye'} tıklayarak planını, metrekarelerini ve ödeme seçeneklerini görün.
           </p>
+          {sitePlan && (
+            <div className="siteplan">
+              <img src={sitePlan} alt="Vaziyet planı" />
+              {units
+                .filter((u) => u.pin_x != null && u.pin_y != null)
+                .map((u) => (
+                  <button key={u.id} className="vpin" style={{ left: `${u.pin_x}%`, top: `${u.pin_y}%`, background: STATUS[u.status]?.color }} onClick={() => setOpen(u.id)}>
+                    <i />
+                    {u.code} <small>· {STATUS[u.status]?.label}</small>
+                  </button>
+                ))}
+            </div>
+          )}
           <div className="filters">
+            {blocks.length > 0 && (
             <button className={`chip ${block === 'all' ? 'on' : ''}`} onClick={() => setBlock('all')}>
               Tüm bloklar
             </button>
+            )}
             {blocks.map((b) => (
               <button key={b.id} className={`chip ${block === b.id ? 'on' : ''}`} onClick={() => setBlock(b.id)}>
                 {b.name}
@@ -154,10 +182,11 @@ export default function Showcase({ data, preview = false }: { data: ShowcaseData
                   </span>
                 </div>
                 <div className="muted small">
-                  {blockName(u.block_id)} · {floorName(u.floor)} · {u.facade}
+                  {villa ? `${u.storeys || 2} katlı${u.pool ? ' · özel havuz' : ''}` : `${blockName(u.block_id)} · ${floorName(u.floor)}`} · {u.facade}
                 </div>
                 <div>
-                  <b>{u.rooms}</b> · {u.gross_m2} m² brüt
+                  <b>{u.rooms}</b> · {u.gross_m2} m² {villa ? 'kapalı' : 'brüt'}
+                  {villa && u.land_m2 > 0 && <> · {u.land_m2} m² arsa</>}
                 </div>
                 {u.status !== 'satildi' && <div className="uprice">{price(u.price, p.currency)}</div>}
               </button>
@@ -166,6 +195,20 @@ export default function Showcase({ data, preview = false }: { data: ShowcaseData
           </div>
         </div>
       </section>
+
+      {panoramas.length > 0 && (
+        <section className="sc-section" id="tur" ref={tourRef} style={{ background: '#0f2723', color: '#fff' }}>
+          <div className="sc-wrap">
+            <h2 className="serif">360° sanal tur</h2>
+            <p className="sc-lead" style={{ color: '#c9d8d2' }}>
+              {villa ? 'Örnek villayı' : 'Örnek daireyi'} oda oda gezin: sürükleyerek etrafa bakın, alttaki küçük resimlerden odalar arasında geçin.
+            </p>
+            <div style={{ marginTop: 24 }}>
+              <PanoViewer scenes={panoramas} start={tourStart} height="min(72vh, 640px)" />
+            </div>
+          </div>
+        </section>
+      )}
 
       {images.length > 0 && (
         <section className="sc-section dark" id="galeri">
@@ -262,11 +305,9 @@ export default function Showcase({ data, preview = false }: { data: ShowcaseData
             <div className="info">
               <div className="spread">
                 <div>
-                  <div className="muted small">
-                    {blockName(unit.block_id)} · {floorName(unit.floor)}
-                  </div>
+                  <div className="muted small">{villa ? `${unit.storeys || 2} katlı müstakil villa` : `${blockName(unit.block_id)} · ${floorName(unit.floor)}`}</div>
                   <h2 className="serif" style={{ fontSize: 34, margin: 0 }}>
-                    Daire {unit.code}
+                    {villa ? unit.code : `Daire ${unit.code}`}
                   </h2>
                 </div>
                 <button className="btn sm" onClick={() => setOpen(null)}>
@@ -286,19 +327,45 @@ export default function Showcase({ data, preview = false }: { data: ShowcaseData
                   <b>{unit.facade || '—'}</b>
                 </div>
                 <div>
-                  <small>Brüt</small>
+                  <small>{villa ? 'Kapalı alan' : 'Brüt'}</small>
                   <b>{unit.gross_m2} m²</b>
                 </div>
                 <div>
-                  <small>Net</small>
-                  <b>{unit.net_m2} m²</b>
+                  <small>{villa ? 'Arsa' : 'Net'}</small>
+                  <b>{villa ? unit.land_m2 : unit.net_m2} m²</b>
                 </div>
+                {villa && (
+                  <>
+                    <div>
+                      <small>Havuz</small>
+                      <b>{unit.pool ? 'Özel havuz' : '—'}</b>
+                    </div>
+                    <div>
+                      <small>Kat</small>
+                      <b>{unit.storeys || 2} kat</b>
+                    </div>
+                  </>
+                )}
               </div>
+              {panoramas.length > 0 && (
+                <button
+                  className="btn"
+                  style={{ justifySelf: 'start' }}
+                  onClick={() => {
+                    const i = panoramas.findIndex((x) => x.unit_id === unit.id);
+                    setTourStart(i >= 0 ? i : 0);
+                    setOpen(null);
+                    setTimeout(() => tourRef.current?.scrollIntoView({ behavior: 'smooth' }), 50);
+                  }}
+                >
+                  360° turu gez
+                </button>
+              )}
               {unit.status !== 'satildi' && (
                 <>
                   <div style={{ fontSize: 26, fontWeight: 800, color: accent }}>{price(unit.price, p.currency)}</div>
                   {unit.price > 0 && <Installments total={unit.price} currency={p.currency} />}
-                  <LeadForm projectId={p.id} unitId={unit.id} unitCode={unit.code} preview={preview} compact />
+                  <LeadForm projectId={p.id} unitId={unit.id} unitCode={villa ? unit.code : `${unit.code} dairesi`} preview={preview} compact />
                 </>
               )}
             </div>
@@ -361,13 +428,13 @@ function LeadForm({ projectId, unitId, unitCode, preview, compact }: { projectId
         <input className="input" name="phone" placeholder="Telefon" inputMode="tel" />
       </div>
       {!compact && <input className="input" name="email" type="email" placeholder="E-posta (isteğe bağlı)" />}
-      <textarea className="input" name="message" placeholder={unitCode ? `${unitCode} dairesi hakkında bilgi almak istiyorum.` : 'Mesajınız'} defaultValue={unitCode ? `${unitCode} dairesi hakkında bilgi almak istiyorum.` : ''} style={{ minHeight: compact ? 70 : 110 }} />
+      <textarea className="input" name="message" placeholder={unitCode ? `${unitCode} hakkında bilgi almak istiyorum.` : 'Mesajınız'} defaultValue={unitCode ? `${unitCode} hakkında bilgi almak istiyorum.` : ''} style={{ minHeight: compact ? 70 : 110 }} />
       <label className="small row" style={{ gap: 8, alignItems: 'flex-start', flexWrap: 'nowrap' }}>
         <input type="checkbox" name="kvkk" required style={{ marginTop: 3 }} />
         <span className="muted">Kişisel verilerimin, talebime dönüş yapılması amacıyla işlenmesine ilişkin aydınlatma metnini okudum ve onaylıyorum.</span>
       </label>
       <button className="btn primary" disabled={state === 'sending'}>
-        {state === 'sending' ? 'Gönderiliyor…' : unitCode ? 'Bu daire için bilgi iste' : 'Gönder'}
+        {state === 'sending' ? 'Gönderiliyor…' : unitCode ? `${unitCode} için bilgi iste` : 'Gönder'}
       </button>
       {state !== 'idle' && state !== 'sending' && <div className="notice">{state}</div>}
     </form>

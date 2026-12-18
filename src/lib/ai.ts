@@ -30,11 +30,11 @@ function projectFacts(project: Project) {
   const pois = all<Poi>('SELECT * FROM pois WHERE project_id = ? ORDER BY distance_km', project.id);
   const lines = units.map(
     (u) =>
-      `${u.code} | ${u.block_name ?? '-'} | kat ${u.floor} | ${u.rooms} | brüt ${u.gross_m2} m² | net ${u.net_m2} m² | ${u.facade} | ${
+      `${u.code} | ${u.block_name ?? '-'} | ${project.type === 'villa' ? `${u.storeys || 2} katlı villa, arsa ${u.land_m2} m², ${u.pool ? 'özel havuzlu' : 'havuzsuz'}` : `kat ${u.floor}`} | ${u.rooms} | brüt ${u.gross_m2} m² | net ${u.net_m2} m² | ${u.facade} | ${
         project.show_prices ? formatPrice(u.price, project.currency) : 'fiyat paylaşılmıyor'
       } | ${u.status}`,
   );
-  return `PROJE: ${project.name}
+  return `PROJE: ${project.name} (${project.type === 'villa' ? 'villa projesi' : 'apartman projesi'})
 Slogan: ${project.tagline}
 Açıklama: ${project.description}
 Konum: ${project.address}, ${project.district}, ${project.city} (${project.parcel})

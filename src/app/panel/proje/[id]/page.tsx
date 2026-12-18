@@ -1,6 +1,6 @@
 import { requireProject } from '@/lib/auth';
 import { aiEnabled } from '@/lib/ai';
-import { PLANS } from '@/lib/db';
+import { PLANS, PROJECT_TYPES } from '@/lib/db';
 import { saveProject } from '../../actions';
 import AiWriter from './AiWriter';
 
@@ -17,6 +17,16 @@ export default async function General({ params, searchParams }: { params: Promis
         <label className="field">
           Proje adı
           <input className="input" name="name" defaultValue={p.name} required />
+        </label>
+        <label className="field">
+          Proje türü <small>Villa projelerinde yerleşim planı ve villa bilgileri (arsa m², havuz) kullanılır.</small>
+          <select className="input" name="type" defaultValue={p.type}>
+            {Object.entries(PROJECT_TYPES).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v}
+              </option>
+            ))}
+          </select>
         </label>
         <label className="field">
           Slogan <small>Sayfanın en üstünde, proje adının altında görünür.</small>

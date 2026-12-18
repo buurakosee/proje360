@@ -1,14 +1,20 @@
 import 'server-only';
 import { all, get, mediaUrl, run, type Block, type Firm, type Media, type Poi, type Project, type Unit } from './db';
 import { ensureBootstrap } from './bootstrap';
+import { thumbUrl } from './thumbs';
 
 export type ShowcaseData = {
-  project: Pick<Project, 'id' | 'slug' | 'name' | 'tagline' | 'description' | 'city' | 'district' | 'address' | 'parcel' | 'lat' | 'lng' | 'delivery' | 'phone' | 'whatsapp' | 'email' | 'currency' | 'show_prices'>;
+  project: Pick<Project, 'id' | 'slug' | 'name' | 'tagline' | 'description' | 'city' | 'district' | 'address' | 'parcel' | 'lat' | 'lng' | 'delivery' | 'phone' | 'whatsapp' | 'email' | 'currency' | 'show_prices' | 'type'>;
   firm: { name: string; logo: string; color: string; watermark: boolean };
   heroId: number | null;
   images: { id: number; url: string; title: string }[];
   blocks: { id: number; name: string; floors: number; pin_x: number | null; pin_y: number | null }[];
-  units: { id: number; code: string; block_id: number | null; floor: number; rooms: string; gross_m2: number; net_m2: number; facade: string; price: number; status: string; plan: string }[];
+  units: {
+    id: number; code: string; block_id: number | null; floor: number; rooms: string; gross_m2: number; net_m2: number; facade: string; price: number; status: string; plan: string;
+    land_m2: number; pool: number; storeys: number; pin_x: number | null; pin_y: number | null;
+  }[];
+  sitePlan: string;
+  panoramas: { id: number; url: string; thumb: string; title: string; unit_id: number | null }[];
   pois: { name: string; category: string; distance_km: number }[];
 };
 
@@ -29,7 +35,7 @@ export function loadShowcase(where: { slug?: string; domain?: string; draftId?: 
   const heroFirst = project.hero_media_id ? [...images.filter((m) => m.id === project.hero_media_id), ...images.filter((m) => m.id !== project.hero_media_id)] : images;
   const p = project;
   return {
-    project: { id: p.id, slug: p.slug, name: p.name, tagline: p.tagline, description: p.description, city: p.city, district: p.district, address: p.address, parcel: p.parcel, lat: p.lat, lng: p.lng, delivery: p.delivery, phone: p.phone, whatsapp: p.whatsapp, email: p.email, currency: p.currency, show_prices: p.show_prices },
+    project: { id: p.id, slug: p.slug, name: p.name, tagline: p.tagline, description: p.description, city: p.city, district: p.district, address: p.address, parcel: p.parcel, lat: p.lat, lng: p.lng, delivery: p.delivery, phone: p.phone, whatsapp: p.whatsapp, email: p.email, currency: p.currency, show_prices: p.show_prices, type: p.type },
     firm: { name: firm.name, logo: mediaUrl(firm.logo), color: firm.color, watermark: true },
     heroId: heroFirst[0]?.id ?? null,
     images: heroFirst.map((m) => ({ id: m.id, url: mediaUrl(m.file), title: m.title })),
@@ -37,7 +43,10 @@ export function loadShowcase(where: { slug?: string; domain?: string; draftId?: 
     units: all<Unit>('SELECT * FROM units WHERE project_id = ? ORDER BY block_id, floor, id', project.id).map((u) => ({
       id: u.id, code: u.code, block_id: u.block_id, floor: u.floor, rooms: u.rooms, gross_m2: u.gross_m2, net_m2: u.net_m2, facade: u.facade,
       price: p.show_prices ? u.price : 0, status: u.status, plan: u.plan_media_id ? mediaUrl(byId.get(u.plan_media_id)?.file) : '',
+      land_m2: u.land_m2, pool: u.pool, storeys: u.storeys, pin_x: u.pin_x, pin_y: u.pin_y,
     })),
+    sitePlan: mediaUrl(media.find((m) => m.kind === 'siteplan')?.file),
+    panoramas: media.filter((m) => m.kind === 'pano').map((m) => ({ id: m.id, url: mediaUrl(m.file), thumb: thumbUrl(m.file), title: m.title, unit_id: m.unit_id })),
     pois: all<Poi>('SELECT * FROM pois WHERE project_id = ? ORDER BY distance_km', project.id).map((x) => ({ name: x.name, category: x.category, distance_km: x.distance_km })),
   };
 }
