@@ -1,5 +1,5 @@
 import 'server-only';
-import { DatabaseSync } from 'node:sqlite';
+import { connection, initConnection, type Db } from './sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -126,7 +126,7 @@ CREATE INDEX IF NOT EXISTS idx_leads_project ON leads(project_id);
 `;
 
 /** Eski veritabanlarına yeni sütunları ekler (sütun yoksa). */
-function migrate(db: DatabaseSync) {
+function migrate(db: Db) {
   const add = (table: string, col: string, def: string) => {
     const cols = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
     if (!cols.some((c) => c.name === col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
@@ -143,25 +143,32 @@ function migrate(db: DatabaseSync) {
   add('videos', 'public', 'INTEGER NOT NULL DEFAULT 0');
 }
 
-declare global {
-  // eslint-disable-next-line no-var
-  var __p360db: DatabaseSync | undefined;
-}
+const DB_FILE = path.join(DATA_DIR, 'proje360.db');
+let ready = false;
 
-function open(): DatabaseSync {
+function prepareDirs() {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   fs.mkdirSync(UPLOAD_DIR, { recursive: true });
   fs.mkdirSync(VIDEO_DIR, { recursive: true });
-  const db = new DatabaseSync(path.join(DATA_DIR, 'proje360.db'));
-  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
-  db.exec(SCHEMA);
-  migrate(db);
-  return db;
 }
 
-export function db(): DatabaseSync {
-  if (!globalThis.__p360db) globalThis.__p360db = open();
-  return globalThis.__p360db;
+function setup(d: Db) {
+  if (ready) return d;
+  d.exec(SCHEMA);
+  migrate(d);
+  ready = true;
+  return d;
+}
+
+/** Sunucu açılışında çağrılır; sql.js sürücüsü (Node 20 / cPanel) için gereklidir. */
+export async function initDb() {
+  prepareDirs();
+  setup(await initConnection(DB_FILE));
+}
+
+export function db(): Db {
+  prepareDirs();
+  return setup(connection(DB_FILE));
 }
 
 type Param = string | number | null;
