@@ -21,6 +21,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
       (SELECT email FROM users u WHERE u.firm_id = f.id AND u.role = 'owner' LIMIT 1) AS owner
      FROM firms f ORDER BY f.id DESC`,
   );
+  const demos = all<{ id: number; name: string; company: string; phone: string; email: string; projects: string; message: string; created_at: string }>('SELECT * FROM demo_requests ORDER BY id DESC LIMIT 50');
   const active = firms.filter((f) => f.active);
   const mrr = active.reduce((a, f) => a + (PLANS[f.plan]?.monthlyUsd ?? 0), 0);
   return (
@@ -113,6 +114,32 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
                   </td>
                 </tr>
               ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="card" style={{ marginTop: 18 }}>
+          <h2>Demo talepleri ({demos.length})</h2>
+          <table className="t">
+            <tbody>
+              {demos.map((d) => (
+                <tr key={d.id}>
+                  <td>
+                    <b>{d.name}</b>
+                    <div className="muted small">{d.company}</div>
+                  </td>
+                  <td className="small">
+                    {d.phone && <a href={`tel:${d.phone}`}>{d.phone}</a>} {d.email && <a href={`mailto:${d.email}`}>{d.email}</a>}
+                  </td>
+                  <td className="small">{d.projects}</td>
+                  <td className="small" style={{ maxWidth: 360 }}>{d.message}</td>
+                  <td className="muted small">{new Date(d.created_at + 'Z').toLocaleString('tr-TR')}</td>
+                </tr>
+              ))}
+              {!demos.length && (
+                <tr>
+                  <td className="muted">Tanıtım sitesinden gelen demo talepleri burada görünecek.</td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>

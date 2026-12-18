@@ -149,6 +149,13 @@ export async function saveUnitPin(projectId: number, unitId: number, x: number, 
   revalidatePath(`/panel/proje/${projectId}/bloklar`);
 }
 
+export async function saveUnitShape(projectId: number, unitId: number, points: [number, number][] | null) {
+  await requireProject(projectId);
+  const clean = points && points.length >= 3 ? points.slice(0, 40).map(([x, y]) => [Math.round(Math.max(0, Math.min(100, x)) * 100) / 100, Math.round(Math.max(0, Math.min(100, y)) * 100) / 100]) : null;
+  run('UPDATE units SET shape = ? WHERE id = ? AND project_id = ?', clean ? JSON.stringify(clean) : '', unitId, projectId);
+  revalidatePath(`/panel/proje/${projectId}/bloklar`);
+}
+
 export async function updateBlock(projectId: number, blockId: number, fd: FormData) {
   await requireProject(projectId);
   run('UPDATE blocks SET name = ?, floors = ? WHERE id = ? AND project_id = ?', str(fd, 'name', 40), num(fd, 'floors'), blockId, projectId);

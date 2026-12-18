@@ -13,7 +13,7 @@ export type ShowcaseData = {
   blocks: { id: number; name: string; floors: number; pin_x: number | null; pin_y: number | null }[];
   units: {
     id: number; code: string; block_id: number | null; floor: number; rooms: string; gross_m2: number; net_m2: number; facade: string; price: number; status: string; plan: string;
-    land_m2: number; pool: number; storeys: number; pin_x: number | null; pin_y: number | null;
+    land_m2: number; pool: number; storeys: number; pin_x: number | null; pin_y: number | null; shape: [number, number][] | null;
   }[];
   sitePlan: string;
   panoramas: { id: number; url: string; thumb: string; title: string; unit_id: number | null }[];
@@ -50,12 +50,21 @@ export function loadShowcase(where: { slug?: string; domain?: string; draftId?: 
     units: all<Unit>('SELECT * FROM units WHERE project_id = ? ORDER BY block_id, floor, id', project.id).map((u) => ({
       id: u.id, code: u.code, block_id: u.block_id, floor: u.floor, rooms: u.rooms, gross_m2: u.gross_m2, net_m2: u.net_m2, facade: u.facade,
       price: p.show_prices ? u.price : 0, status: u.status, plan: u.plan_media_id ? mediaUrl(byId.get(u.plan_media_id)?.file) : '',
-      land_m2: u.land_m2, pool: u.pool, storeys: u.storeys, pin_x: u.pin_x, pin_y: u.pin_y,
+      land_m2: u.land_m2, pool: u.pool, storeys: u.storeys, pin_x: u.pin_x, pin_y: u.pin_y, shape: parseShape(u.shape),
     })),
     sitePlan: mediaUrl(media.find((m) => m.kind === 'siteplan')?.file),
     panoramas: media.filter((m) => m.kind === 'pano').map((m) => ({ id: m.id, url: mediaUrl(m.file), thumb: thumbUrl(m.file), title: m.title, unit_id: m.unit_id })),
     pois: all<Poi>('SELECT * FROM pois WHERE project_id = ? ORDER BY distance_km', project.id).map((x) => ({ name: x.name, category: x.category, distance_km: x.distance_km })),
   };
+}
+
+function parseShape(s: string): [number, number][] | null {
+  try {
+    const a = JSON.parse(s);
+    return Array.isArray(a) && a.length >= 3 ? (a as [number, number][]) : null;
+  } catch {
+    return null;
+  }
 }
 
 export function showcaseMetadata(d: ShowcaseData | null) {

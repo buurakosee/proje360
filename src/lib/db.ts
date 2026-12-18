@@ -121,6 +121,16 @@ CREATE TABLE IF NOT EXISTS videos (
   error TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+CREATE TABLE IF NOT EXISTS demo_requests (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  company TEXT NOT NULL DEFAULT '',
+  phone TEXT NOT NULL DEFAULT '',
+  email TEXT NOT NULL DEFAULT '',
+  projects TEXT NOT NULL DEFAULT '',
+  message TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 CREATE INDEX IF NOT EXISTS idx_units_project ON units(project_id);
 CREATE INDEX IF NOT EXISTS idx_leads_project ON leads(project_id);
 `;
@@ -137,6 +147,7 @@ function migrate(db: Db) {
   add('units', 'storeys', 'INTEGER NOT NULL DEFAULT 0');
   add('units', 'pin_x', 'REAL');
   add('units', 'pin_y', 'REAL');
+  add('units', 'shape', "TEXT NOT NULL DEFAULT ''");
   add('media', 'unit_id', 'INTEGER');
   add('media', 'category', "TEXT NOT NULL DEFAULT ''");
   add('media', 'hour', 'INTEGER');
@@ -197,7 +208,7 @@ export type Block = { id: number; project_id: number; name: string; floors: numb
 export type Unit = {
   id: number; project_id: number; block_id: number | null; code: string; floor: number; rooms: string;
   gross_m2: number; net_m2: number; facade: string; price: number; status: string; plan_media_id: number | null; views: number; note: string;
-  land_m2: number; pool: number; storeys: number; pin_x: number | null; pin_y: number | null;
+  land_m2: number; pool: number; storeys: number; pin_x: number | null; pin_y: number | null; shape: string;
 };
 export type Media = { id: number; project_id: number; kind: string; file: string; title: string; sort: number; unit_id: number | null; category: string; hour: number | null };
 

@@ -2,6 +2,7 @@ import { requireProject } from '@/lib/auth';
 import { all, get, mediaUrl, type Block, type Media, type Unit } from '@/lib/db';
 import { addBlock, deleteBlock, updateBlock } from '../../../actions';
 import PinEditor from './PinEditor';
+import ShapeEditor from './ShapeEditor';
 
 export default async function Blocks({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -20,10 +21,19 @@ export default async function Blocks({ params }: { params: Promise<{ id: string 
         ) : (
           <div className="notice">Önce Görseller sekmesinden bir vaziyet planı yükleyin (sitenin üstten görünüşü).</div>
         )}
+        {site && (
+          <>
+            <h2 style={{ marginTop: 26 }}>Villa parsel sınırları</h2>
+            <p className="muted small">Alıcı parselin üzerine gelince villa renklenir ve bilgisi görünür.</p>
+            <ShapeEditor projectId={project.id} image={mediaUrl(site.file)} units={units.map((u) => ({ id: u.id, code: u.code, shape: parseShape(u.shape) }))} />
+          </>
+        )}
       </div>
     );
   }
+  const allUnits = all<Unit>('SELECT * FROM units WHERE project_id = ? ORDER BY block_id, floor, id', project.id);
   return (
+    <div style={{ display: 'grid', gap: 18 }}>
     <div className="grid2" style={{ gridTemplateColumns: '1.6fr 1fr', alignItems: 'start' }}>
       <div className="card">
         <h2>Blokları görsel üzerinde işaretleyin</h2>
@@ -74,5 +84,22 @@ export default async function Blocks({ params }: { params: Promise<{ id: string 
         </form>
       </div>
     </div>
+    {hero && (
+      <div className="card">
+        <h2>Daire sınırları (cephe çizgileri)</h2>
+        <p className="muted small">Ana görselde her dairenin cephedeki sınırını çizin. Alıcı fotoğrafta dairenin üzerine gelince daire renklenir, bilgisi görünür; tıklayınca daire açılır.</p>
+        <ShapeEditor projectId={project.id} image={mediaUrl(hero.file)} units={allUnits.map((u) => ({ id: u.id, code: u.code, shape: parseShape(u.shape) }))} />
+      </div>
+    )}
+    </div>
   );
+}
+
+function parseShape(s: string): [number, number][] | null {
+  try {
+    const a = JSON.parse(s);
+    return Array.isArray(a) && a.length >= 3 ? a : null;
+  } catch {
+    return null;
+  }
 }

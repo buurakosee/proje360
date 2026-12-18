@@ -70,6 +70,10 @@ export default function Showcase({ data, preview = false }: { data: ShowcaseData
   const [showHours, setShowHours] = useState(false);
   const [hour, setHour] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
+  const [lines, setLines] = useState(false);
+  const [hoverUnit, setHoverUnit] = useState<number | null>(null);
+  const [tip, setTip] = useState<{ id: number; x: number; y: number } | null>(null);
+  const [dims, setDims] = useState<[number, number]>([1920, 1080]);
 
   // Sahne görselleri: saat etiketli olanlar saat kaydırıcısıyla, diğerleri alttaki şeritle gezilir
   const hourImages = useMemo(() => images.filter((i) => i.hour != null).sort((a, b) => a.hour! - b.hour!), [images]);
@@ -159,6 +163,8 @@ export default function Showcase({ data, preview = false }: { data: ShowcaseData
     ['katalog', 'Katalog', 'book', true],
   ];
 
+  const onFacade = !!current && (current.id === data.heroId || current.hour != null);
+  const facadeShapes = !villa && (mode === 'proje' || mode === 'liste') && onFacade && units.some((u) => u.shape);
   const stageImage = mode === 'liste' && sitePlan ? sitePlan : mode === 'yapim' && stages[stage] ? stages[stage].url : current?.url;
   const showStage = mode === 'proje' || mode === 'liste' || mode === 'yapim';
 
@@ -166,11 +172,35 @@ export default function Showcase({ data, preview = false }: { data: ShowcaseData
     <div className={`x-app ${clean ? 'clean' : ''} mode-${mode}`} style={{ ['--accent' as string]: accent }}>
       {/* SAHNE */}
       <div className="x-stage">
-        {showStage && stageImage && !(mode === 'liste' && sitePlan) && <img key={stageImage} className="x-bg" src={stageImage} alt={current?.title || p.name} />}
+        {showStage && stageImage && !(mode === 'liste' && sitePlan) && (
+          <div className="x-scene" key={stageImage}>
+            <img className="x-bg" src={stageImage} alt={current?.title || p.name} onLoad={(e) => setDims([e.currentTarget.naturalWidth, e.currentTarget.naturalHeight])} />
+            {facadeShapes && (
+              <UnitShapes
+                units={units.filter((u) => u.shape && (mode !== 'liste' || list.includes(u)))}
+                dims={dims}
+                fit="slice"
+                show={mode === 'liste' || lines}
+                active={hoverUnit}
+                onHover={(id, e) => { setHoverUnit(id); setTip(id && e ? { id, x: e.clientX, y: e.clientY } : null); }}
+                onOpen={(id) => setOpen(id)}
+              />
+            )}
+          </div>
+        )}
         {mode === 'liste' && sitePlan && (
           <div className="x-planwrap">
             <div className="x-planbox">
               <img src={sitePlan} alt="Vaziyet planı" />
+              <UnitShapes
+                units={units.filter((u) => u.shape && list.includes(u))}
+                dims={[100, 100]}
+                fit="none"
+                show
+                active={hoverUnit}
+                onHover={(id, e) => { setHoverUnit(id); setTip(id && e ? { id, x: e.clientX, y: e.clientY } : null); }}
+                onOpen={(id) => setOpen(id)}
+              />
               {units
                 .filter((u) => u.pin_x != null && list.includes(u))
                 .map((u) => (
@@ -185,6 +215,7 @@ export default function Showcase({ data, preview = false }: { data: ShowcaseData
         {mode === 'proje' &&
           scene === 0 &&
           hour == null &&
+          !lines &&
           blocks
             .filter((b) => b.pin_x != null)
             .map((b) => (
@@ -248,6 +279,11 @@ export default function Showcase({ data, preview = false }: { data: ShowcaseData
           {hourImages.length > 1 && (mode === 'proje' || mode === 'liste') && (
             <button className={`glass x-round ${showHours ? 'on' : ''}`} onClick={() => setShowHours(!showHours)} title="Günün saati">
               <Icon name="sun" />
+            </button>
+          )}
+          {!villa && units.some((u) => u.shape) && (mode === 'proje' || mode === 'liste') && (
+            <button className={`glass x-pill ${lines ? 'on' : ''}`} onClick={() => { setLines(!lines); setScene(0); }} title="Daire sınırlarını göster">
+              <Icon name="grid" /> <span>{lines ? 'Çizgileri gizle' : 'Daire çizgileri'}</span>
             </button>
           )}
           <button className="glass x-round" onClick={() => setClean(!clean)} title="Arayüzü gizle / göster">
@@ -379,7 +415,7 @@ export default function Showcase({ data, preview = false }: { data: ShowcaseData
           </div>
           <div className="x-cards">
             {list.map((u) => (
-              <button key={u.id} className={`x-card ${u.status === 'satildi' ? 'sold' : ''}`} onClick={() => setOpen(u.id)}>
+              <button key={u.id} className={`x-card ${u.status === 'satildi' ? 'sold' : ''} ${hoverUnit === u.id ? 'hl' : ''}`} onClick={() => setOpen(u.id)} onMouseEnter={() => setHoverUnit(u.id)} onMouseLeave={() => setHoverUnit(null)}>
                 {u.plan && <img src={u.plan} alt="" loading="lazy" />}
                 <div className="spread">
                   <b>{villa ? u.code : `${u.code}`}</b>
@@ -528,18 +564,42 @@ export default function Showcase({ data, preview = false }: { data: ShowcaseData
         </div>
       </div>
 
+      {tip && (() => {
+        const u = units.find((x) => x.id === tip.id);
+        if (!u) return null;
+        return (
+          <div className="x-tip" style={{ left: Math.min(tip.x + 16, (typeof window !== 'undefined' ? window.innerWidth : 1400) - 240), top: tip.y + 16 }}>
+            <div className="spread">
+              <b>{villa ? u.code : `Daire ${u.code}`}</b>
+              <span className="badge" style={{ background: STATUS[u.status]?.color, color: '#fff' }}>{STATUS[u.status]?.label}</span>
+            </div>
+            <span>
+              {u.rooms} · {u.gross_m2} m²{villa ? ` · ${u.land_m2} m² arsa` : ` · ${floorName(u.floor)}`}
+            </span>
+            {u.status !== 'satildi' && <b className="x-tip-price">{price(u.price, p.currency)}</b>}
+            <small>Ayrıntılar için tıklayın</small>
+          </div>
+        );
+      })()}
+
       {/* GİRİŞ */}
       {intro && (
         <div className="x-intro" onClick={() => setIntro(false)}>
           {current && <img src={current.url} alt="" />}
           <div className="x-intro-in">
             <div className="eyebrow">{[p.city, p.district].filter(Boolean).join(' · ')}</div>
-            <h1 className="serif">{p.name}</h1>
-            <p>{p.tagline}</p>
+            <h1 className="serif x-letters" aria-label={p.name}>
+              {p.name.split('').map((ch, i) => (
+                <span key={i} style={{ animationDelay: `${0.5 + i * 0.045}s` }}>
+                  {ch === ' ' ? '\u00a0' : ch}
+                </span>
+              ))}
+            </h1>
+            <p className="x-rise" style={{ animationDelay: '1.3s' }}>{p.tagline}</p>
             <button className="x-play" aria-label="Projeyi keşfet">
               <Icon name="play" />
             </button>
-            <span>Projeyi keşfet</span>
+            <span className="x-rise" style={{ animationDelay: '1.8s' }}>Projeyi keşfet</span>
           </div>
         </div>
       )}
@@ -659,6 +719,35 @@ export default function Showcase({ data, preview = false }: { data: ShowcaseData
         proje<b>360</b>
       </a>
     </div>
+  );
+}
+
+/** Fotoğraf veya plan üzerinde daire/villa sınırları (yüzde koordinatlar) */
+function UnitShapes({ units, dims, fit, show, active, onHover, onOpen }: {
+  units: ShowcaseData['units'];
+  dims: [number, number];
+  fit: 'slice' | 'none';
+  show: boolean;
+  active: number | null;
+  onHover: (id: number | null, e?: React.MouseEvent) => void;
+  onOpen: (id: number) => void;
+}) {
+  const [w, h] = dims;
+  return (
+    <svg className={`x-shapes ${show ? 'show' : ''}`} viewBox={`0 0 ${w} ${h}`} preserveAspectRatio={fit === 'slice' ? 'xMidYMid slice' : 'none'}>
+      {units.map((u) => (
+        <polygon
+          key={u.id}
+          className={`${u.status} ${active === u.id ? 'on' : ''}`}
+          points={u.shape!.map(([x, y]) => `${(x * w) / 100},${(y * h) / 100}`).join(' ')}
+          style={{ ['--c' as string]: STATUS[u.status]?.color }}
+          vectorEffect="non-scaling-stroke"
+          onMouseMove={(e) => onHover(u.id, e)}
+          onMouseLeave={() => onHover(null)}
+          onClick={() => onOpen(u.id)}
+        />
+      ))}
+    </svg>
   );
 }
 

@@ -92,17 +92,17 @@ export function seedDemo() {
   ];
   const base: Record<string, number> = { '2+1': 4_350_000, '3+1': 6_450_000, '4+1': 9_200_000 };
   let n = 0;
-  for (const [name, x, y] of blockPins) {
+  for (const [bi, [name, x, y]] of blockPins.entries()) {
     const blockId = run('INSERT INTO blocks (project_id, name, floors, pin_x, pin_y) VALUES (?, ?, 5, ?, ?)', projectId, `${name} Blok`, x, y).id;
     let no = 1;
     for (let floor = 0; floor < 5; floor++) {
-      for (const [rooms, gross, net, facade] of layout) {
+      for (const [li, [rooms, gross, net, facade]] of layout.entries()) {
         n++;
         const price = Math.round((base[rooms] * (1 + floor * 0.035) + (name === 'B' ? 150_000 : 0)) / 10_000) * 10_000;
         const status = n % 7 === 0 || n % 5 === 0 ? 'satildi' : n % 11 === 0 ? 'opsiyonlu' : 'satilik';
         run(
-          'INSERT INTO units (project_id, block_id, code, floor, rooms, gross_m2, net_m2, facade, price, status, plan_media_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-          projectId, blockId, `${name}${no++}`, floor, rooms, gross, net, facade, price, status, plans[rooms] ?? null,
+          'INSERT INTO units (project_id, block_id, code, floor, rooms, gross_m2, net_m2, facade, price, status, plan_media_id, shape) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          projectId, blockId, `${name}${no++}`, floor, rooms, gross, net, facade, price, status, plans[rooms] ?? null, defneShape(bi, floor, li),
         );
       }
     }
@@ -134,6 +134,33 @@ export function seedDemo() {
   );
   run('UPDATE projects SET views = 1248 WHERE id = ?', projectId);
   seedVilla(firmId);
+}
+
+
+/** Demo apartman görselindeki (1920×1080) cephe geometrisinden daire sınırı üretir (yüzde). */
+function defneShape(blockIdx: number, floor: number, idx: number): string {
+  const geo = [ { x: 420, base: 760 }, { x: 860, base: 700 }, { x: 1300, base: 760 } ][blockIdx];
+  const w = 300, h = 340, floors = 5, fh = h / floors, dx = 110 * 0.87, dy = 55;
+  const yTop = geo.base - h + (floors - 1 - floor) * fh, yBot = yTop + fh;
+  let pts: [number, number][];
+  if (idx < 3) {
+    const x0 = geo.x + (w / 3) * idx, x1 = x0 + w / 3;
+    pts = [[x0, yTop], [x1, yTop], [x1, yBot], [x0, yBot]];
+  } else {
+    const xs = geo.x + w;
+    pts = [[xs, yTop], [xs + dx, yTop - dy], [xs + dx, yBot - dy], [xs, yBot]];
+  }
+  return JSON.stringify(pts.map(([x, y]) => [Math.round((x / 1920) * 10000) / 100, Math.round((y / 1080) * 10000) / 100]));
+}
+
+/** Demo vaziyet planındaki villa parsellerinin sınırı (yüzde). */
+function villaShape(no: number): string {
+  const xs = [300, 700, 1100, 1500];
+  const cx = xs[(no - 1) % 4], top = no <= 4;
+  const cy = top ? 250 : 790;
+  const px = cx - 180, py = top ? cy - 170 : cy - 210, pw = 360, ph = 380;
+  const pts = [[px, py], [px + pw, py], [px + pw, py + ph], [px, py + ph]];
+  return JSON.stringify(pts.map(([x, y]) => [Math.round((x / 1920) * 10000) / 100, Math.round((y / 1080) * 10000) / 100]));
 }
 
 const VILLA_DIR = path.join(process.cwd(), 'assets', 'demo-villa');
@@ -202,10 +229,10 @@ export function seedVilla(firmId: number) {
   ];
   for (const [no, x, y, tip, gross, land, price, status] of villas) {
     run(
-      `INSERT INTO units (project_id, code, floor, rooms, gross_m2, net_m2, facade, price, status, plan_media_id, land_m2, pool, storeys, pin_x, pin_y)
-       VALUES (?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, 1, 2, ?, ?)`,
+      `INSERT INTO units (project_id, code, floor, rooms, gross_m2, net_m2, facade, price, status, plan_media_id, land_m2, pool, storeys, pin_x, pin_y, shape)
+       VALUES (?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, 1, 2, ?, ?, ?)`,
       projectId, `Villa ${no}`, tip === 'A' ? '5+1' : '4+1', gross, Math.round(gross * 0.82), no <= 4 ? 'Güney' : 'Kuzey-Güney', price, status,
-      tip === 'A' ? planAId : planBId, land, x, y,
+      tip === 'A' ? planAId : planBId, land, x, y, villaShape(no),
     );
   }
   const pois: [string, string, number][] = [
