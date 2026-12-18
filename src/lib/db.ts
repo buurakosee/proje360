@@ -138,6 +138,9 @@ function migrate(db: DatabaseSync) {
   add('units', 'pin_x', 'REAL');
   add('units', 'pin_y', 'REAL');
   add('media', 'unit_id', 'INTEGER');
+  add('media', 'category', "TEXT NOT NULL DEFAULT ''");
+  add('media', 'hour', 'INTEGER');
+  add('videos', 'public', 'INTEGER NOT NULL DEFAULT 0');
 }
 
 declare global {
@@ -189,17 +192,18 @@ export type Unit = {
   gross_m2: number; net_m2: number; facade: string; price: number; status: string; plan_media_id: number | null; views: number; note: string;
   land_m2: number; pool: number; storeys: number; pin_x: number | null; pin_y: number | null;
 };
-export type Media = { id: number; project_id: number; kind: string; file: string; title: string; sort: number; unit_id: number | null };
+export type Media = { id: number; project_id: number; kind: string; file: string; title: string; sort: number; unit_id: number | null; category: string; hour: number | null };
 
 /** Medya türleri: image = proje görseli, plan = kat planı, siteplan = vaziyet planı, pano = 360° fotoğraf */
-export const MEDIA_KINDS: Record<string, string> = { image: 'Proje görseli', plan: 'Kat planı', siteplan: 'Vaziyet planı', pano: '360° fotoğraf' };
+export const MEDIA_KINDS: Record<string, string> = { image: 'Proje görseli', plan: 'Kat planı', siteplan: 'Vaziyet planı', pano: '360° fotoğraf', stage: 'Yapım aşaması' };
+export const MEDIA_CATEGORIES: Record<string, string> = { havadan: 'Havadan', cephe: 'Cephe', bahce: 'Bahçe ve havuz', aksam: 'Akşam', ic: 'İç mekân' };
 export const PROJECT_TYPES: Record<string, string> = { apartman: 'Apartman / blok', villa: 'Villa' };
 export type Poi = { id: number; project_id: number; name: string; category: string; distance_km: number };
 export type Lead = {
   id: number; project_id: number; unit_id: number | null; name: string; phone: string; email: string; message: string;
   source: string; status: string; score: string; kvkk: number; created_at: string;
 };
-export type Video = { id: number; project_id: number; unit_id: number | null; format: string; status: string; file: string | null; error: string | null; created_at: string };
+export type Video = { id: number; project_id: number; unit_id: number | null; format: string; status: string; file: string | null; error: string | null; created_at: string; public: number };
 
 export const PLANS: Record<string, { name: string; monthlyUsd: number; projects: number; units: number; removeWatermark: boolean; ai: boolean; unitVideos: boolean }> = {
   baslangic: { name: 'Başlangıç', monthlyUsd: 149, projects: 1, units: 60, removeWatermark: false, ai: false, unitVideos: false },

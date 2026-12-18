@@ -1,7 +1,7 @@
 import { requireProject } from '@/lib/auth';
 import { all, PLANS, type Unit, type Video } from '@/lib/db';
 import { VIDEO_FORMATS, watermarkRequired } from '@/lib/video';
-import { createVideo, deleteVideo } from '../../../actions';
+import { createVideo, deleteVideo, toggleVideoPublic } from '../../../actions';
 import AutoRefresh from '@/components/AutoRefresh';
 
 const STATUS: Record<string, string> = { kuyrukta: 'Sırada', hazirlaniyor: 'Hazırlanıyor…', hazir: 'Hazır', hata: 'Hata' };
@@ -85,6 +85,11 @@ export default async function Videos({ params, searchParams }: { params: Promise
                   <a className="btn sm primary" href={`/video/${v.file}?indir=1`}>
                     İndir (MP4)
                   </a>
+                )}
+                {v.status === 'hazir' && (
+                  <form action={toggleVideoPublic.bind(null, project.id, v.id)}>
+                    <button className={`btn sm ${v.public ? 'gold' : ''}`}>{v.public ? 'Sitede yayında ✓' : 'Sitede yayınla'}</button>
+                  </form>
                 )}
                 <form action={deleteVideo.bind(null, project.id, v.id)}>
                   <button className="btn sm danger">Sil</button>

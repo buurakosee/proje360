@@ -5,7 +5,12 @@
 ## Özellikler
 
 **Alıcının gördüğü proje sayfası** (`/p/<proje>` veya `<proje>.proje360.com` ya da firmanın kendi alan adı)
-- Tam ekran açılış, ana görsel üzerinde tıklanabilir blok işaretleri, sahne geçişleri (gündüz, gün batımı, gece…)
+- Uygulama gibi tam ekran deneyim: sinematik giriş, üstte cam menü ile modlar (Proje, Daireler/Villalar, 360° Tur, Filmler, Galeri, Konum, Yapım aşamaları, Katalog), arayüzü gizleme, tam ekran
+- Günün saati kaydırıcısı ve "günü oynat" (aynı açının saat etiketli görselleri arasında geçiş)
+- Villa projelerinde vaziyet planı üzerinde tıklanabilir villalar; apartmanlarda ana görselde bloklar
+- 360° sanal tur (three.js), kategorili galeri ve büyütme, yapım aşamaları zaman çizelgesi
+- Sitede yayınlanan tanıtım filmleri, proje verisinden otomatik dijital katalog (PDF olarak yazdırılabilir)
+- Ana görsel üzerinde tıklanabilir blok işaretleri, sahne geçişleri (gündüz, gün batımı, gece…)
 - Daire seçici: blok, oda tipi ve satış durumuna göre filtre
 - Daire penceresi: kat planı, brüt/net m², cephe, fiyat, ödeme planı hesaplayıcı, daireye özel talep formu
 - Galeri, harita ve yakın çevre mesafeleri, WhatsApp ve arama butonları

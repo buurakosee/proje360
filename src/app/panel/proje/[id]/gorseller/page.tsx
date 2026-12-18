@@ -1,5 +1,5 @@
 import { requireProject } from '@/lib/auth';
-import { all, mediaUrl, type Media } from '@/lib/db';
+import { all, MEDIA_CATEGORIES, mediaUrl, type Media } from '@/lib/db';
 import { deleteMedia, setHero, updateMedia, uploadMedia } from '../../../actions';
 
 export default async function Images({ params }: { params: Promise<{ id: string }> }) {
@@ -9,6 +9,7 @@ export default async function Images({ params }: { params: Promise<{ id: string 
   const images = media.filter((m) => m.kind === 'image');
   const plans = media.filter((m) => m.kind === 'plan');
   const sitePlans = media.filter((m) => m.kind === 'siteplan');
+  const stages = media.filter((m) => m.kind === 'stage');
   const upload = uploadMedia.bind(null, project.id);
 
   const Grid = ({ items }: { items: Media[] }) => (
@@ -21,6 +22,19 @@ export default async function Images({ params }: { params: Promise<{ id: string 
           <div className="b">
             <form action={updateMedia.bind(null, project.id, m.id)} style={{ display: 'grid', gap: 6 }}>
               <input className="input" name="title" defaultValue={m.title} placeholder="Başlık" style={{ padding: '5px 8px' }} />
+              {m.kind === 'image' && (
+                <div className="row" style={{ flexWrap: 'nowrap', gap: 6 }}>
+                  <select className="input" name="category" defaultValue={m.category} style={{ padding: '5px 8px' }} title="Galeri kategorisi">
+                    <option value="">Kategori yok</option>
+                    {Object.entries(MEDIA_CATEGORIES).map(([k, v]) => (
+                      <option key={k} value={k}>
+                        {v}
+                      </option>
+                    ))}
+                  </select>
+                  <input className="input" name="hour" type="number" min={0} max={23} defaultValue={m.hour ?? ''} placeholder="Saat" title="Günün saati (aynı açının farklı saat görselleri için)" style={{ padding: '5px 8px', width: 70 }} />
+                </div>
+              )}
               <div className="row" style={{ flexWrap: 'nowrap' }}>
                 <input className="input" name="sort" defaultValue={m.sort} type="number" title="Sıra" style={{ padding: '5px 8px', width: 64 }} />
                 <button className="btn sm">Kaydet</button>
@@ -58,13 +72,20 @@ export default async function Images({ params }: { params: Promise<{ id: string 
             <option value="image">Proje görseli</option>
             <option value="plan">Kat planı</option>
             <option value="siteplan">Vaziyet / yerleşim planı</option>
+            <option value="stage">Yapım aşaması</option>
           </select>
           <button className="btn primary">Yükle</button>
         </form>
       </div>
       <div className="card">
         <h2>Proje görselleri ({images.length})</h2>
+        <p className="muted small">Kategori, galeride filtre olarak görünür. Aynı açının sabah, öğle, akşam, gece görselleri varsa her birine saat yazın; sitede &quot;günün saati&quot; kaydırıcısı açılır.</p>
         {images.length ? <Grid items={images} /> : <p className="muted">Henüz görsel yok.</p>}
+      </div>
+      <div className="card">
+        <h2>Yapım aşamaları ({stages.length})</h2>
+        <p className="muted small">Temel, kaba inşaat, cephe, peyzaj gibi aşamaların fotoğrafları. Sıra numarasına göre zaman çizelgesi olarak gösterilir; başlığa aşama adını yazın.</p>
+        {stages.length ? <Grid items={stages} /> : <p className="muted">Henüz yapım aşaması görseli yok.</p>}
       </div>
       <div className="card">
         <h2>Vaziyet planı</h2>

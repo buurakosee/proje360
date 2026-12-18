@@ -1,16 +1,17 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import type { ShowcaseData } from '@/lib/showcase';
 
-const PanoViewer = dynamic(() => import('./PanoViewer'), { ssr: false, loading: () => <div className="pano" style={{ height: 560 }} /> });
+const PanoViewer = dynamic(() => import('./PanoViewer'), { ssr: false, loading: () => <div className="pano" style={{ height: '100%' }} /> });
 
 const STATUS: Record<string, { label: string; color: string }> = {
   satilik: { label: 'Satılık', color: '#2f9e6e' },
   opsiyonlu: { label: 'Opsiyonlu', color: '#d79b2b' },
   satildi: { label: 'Satıldı', color: '#b64a4a' },
 };
+const CATEGORY: Record<string, string> = { havadan: 'Havadan', cephe: 'Cephe', bahce: 'Bahçe ve havuz', aksam: 'Akşam', ic: 'İç mekân' };
 
 function price(v: number, cur: string) {
   if (!v) return 'Fiyat için arayın';
@@ -18,23 +19,65 @@ function price(v: number, cur: string) {
 }
 const floorName = (f: number) => (f === 0 ? 'Zemin kat' : f < 0 ? 'Bodrum' : `${f}. kat`);
 
+type Mode = 'proje' | 'liste' | 'tur' | 'film' | 'galeri' | 'konum' | 'yapim' | 'katalog';
+
+/** Basit çizgi ikonlar (kendi çizimimiz) */
+function Icon({ name }: { name: string }) {
+  const d: Record<string, string> = {
+    home: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
+    grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+    tour: 'M12 3a9 9 0 1 0 9 9M12 3c-2.5 2.5-3.5 5.5-3.5 9s1 6.5 3.5 9M3 12h18',
+    play: 'M8 5v14l11-7z',
+    image: 'M4 5h16v14H4zM4 15l5-5 4 4 3-3 4 4M15 9h.01',
+    pin: 'M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
+    crane: 'M4 21V7l12-4v4M4 7h16M16 7v5M14 12h4v3h-4zM2 21h8',
+    book: 'M3 5q4-1.5 9 1 5-2.5 9-1v14q-4-1.5-9 1-5-2.5-9-1zM12 6v14',
+    eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+    full: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
+    sun: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
+    left: 'M15 5l-7 7 7 7',
+    right: 'M9 5l7 7-7 7',
+    close: 'M6 6l12 12M18 6L6 18',
+    phone: 'M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z',
+    calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
+  };
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={d[name]} />
+    </svg>
+  );
+}
+
 export default function Showcase({ data, preview = false }: { data: ShowcaseData; preview?: boolean }) {
-  const { project: p, firm, images, blocks, units, pois, panoramas, sitePlan } = data;
+  const { project: p, firm, images, blocks, units, pois, panoramas, sitePlan, stages, films } = data;
   const villa = p.type === 'villa';
   const word = villa ? 'Villa' : 'Daire';
-  const [tourStart, setTourStart] = useState(0);
-  const tourRef = useRef<HTMLDivElement>(null);
-  const [scene, setScene] = useState(0);
-  const [block, setBlock] = useState<number | 'all'>('all');
-  const [rooms, setRooms] = useState<string>('all');
-  const [hideSold, setHideSold] = useState(false);
-  const [open, setOpen] = useState<number | null>(null);
-  const [light, setLight] = useState<string | null>(null);
-  const unitsRef = useRef<HTMLDivElement>(null);
   const accent = firm.color || '#1f4d45';
+  const [mode, setMode] = useState<Mode>('proje');
+  const [intro, setIntro] = useState(!preview);
+  const [scene, setScene] = useState(0);
+  const [clean, setClean] = useState(false);
+  const [open, setOpen] = useState<number | null>(null);
+  const [contact, setContact] = useState(false);
+  const [block, setBlock] = useState<number | 'all'>('all');
+  const [rooms, setRooms] = useState('all');
+  const [status, setStatus] = useState('all');
+  const [tourStart, setTourStart] = useState(0);
+  const [stage, setStage] = useState(0);
+  const [film, setFilm] = useState(0);
+  const [cat, setCat] = useState('all');
+  const [light, setLight] = useState<number | null>(null);
+  const [showHours, setShowHours] = useState(false);
+  const [hour, setHour] = useState<number | null>(null);
+  const [playing, setPlaying] = useState(false);
+
+  // Sahne görselleri: saat etiketli olanlar saat kaydırıcısıyla, diğerleri alttaki şeritle gezilir
+  const hourImages = useMemo(() => images.filter((i) => i.hour != null).sort((a, b) => a.hour! - b.hour!), [images]);
+  const scenes = images;
+  const current = hour != null && hourImages.length ? hourImages.reduce((a, b) => (Math.abs(b.hour! - hour) < Math.abs(a.hour! - hour) ? b : a)) : scenes[scene];
 
   const roomTypes = useMemo(() => [...new Set(units.map((u) => u.rooms))].sort(), [units]);
-  const list = units.filter((u) => (block === 'all' || u.block_id === block) && (rooms === 'all' || u.rooms === rooms) && (!hideSold || u.status !== 'satildi'));
+  const list = units.filter((u) => (block === 'all' || u.block_id === block) && (rooms === 'all' || u.rooms === rooms) && (status === 'all' || u.status === status));
   const counts = useMemo(() => {
     const c: Record<string, number> = { satilik: 0, opsiyonlu: 0, satildi: 0 };
     units.forEach((u) => (c[u.status] = (c[u.status] || 0) + 1));
@@ -42,102 +85,94 @@ export default function Showcase({ data, preview = false }: { data: ShowcaseData
   }, [units]);
   const unit = units.find((u) => u.id === open);
   const blockName = (id: number | null) => blocks.find((b) => b.id === id)?.name ?? '';
+  const wa = p.whatsapp ? `https://wa.me/${p.whatsapp.replace(/\D/g, '')}?text=${encodeURIComponent(`Merhaba, ${p.name} hakkında bilgi almak istiyorum.`)}` : '';
+  const galleryItems = cat === 'all' ? images : images.filter((i) => i.category === cat);
+  const cats = Object.keys(CATEGORY).filter((k) => images.some((i) => i.category === k));
 
   useEffect(() => {
     if (open && !preview) fetch('/api/track', { method: 'POST', body: JSON.stringify({ unitId: open }) }).catch(() => {});
   }, [open, preview]);
 
-  const wa = p.whatsapp ? `https://wa.me/${p.whatsapp.replace(/\D/g, '')}?text=${encodeURIComponent(`Merhaba, ${p.name} hakkında bilgi almak istiyorum.`)}` : '';
-  const pickBlock = (id: number) => {
-    setBlock(id);
-    unitsRef.current?.scrollIntoView({ behavior: 'smooth' });
+  // Günü oynat: saat etiketli görseller arasında sırayla geçiş
+  useEffect(() => {
+    if (!playing || !hourImages.length) return;
+    let i = 0;
+    setHour(hourImages[0].hour);
+    const t = setInterval(() => {
+      i++;
+      if (i >= hourImages.length) {
+        setPlaying(false);
+        return;
+      }
+      setHour(hourImages[i].hour);
+    }, 2200);
+    return () => clearInterval(t);
+  }, [playing, hourImages]);
+
+  // Klavye: oklarla sahne / sayfa değiştir, Esc ile kapat
+  const step = useCallback(
+    (d: number) => {
+      if (mode === 'yapim') setStage((s) => (s + d + stages.length) % stages.length);
+      else if (mode === 'proje' || mode === 'liste') {
+        setHour(null);
+        setScene((s) => (s + d + scenes.length) % scenes.length);
+      }
+    },
+    [mode, stages.length, scenes.length],
+  );
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.tagName === 'INPUT' || (e.target as HTMLElement)?.tagName === 'TEXTAREA') return;
+      if (e.key === 'ArrowRight') step(1);
+      if (e.key === 'ArrowLeft') step(-1);
+      if (e.key === 'Escape') {
+        if (light != null) setLight(null);
+        else if (open) setOpen(null);
+        else if (contact) setContact(false);
+        else setMode('proje');
+      }
+    };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [step, light, open, contact]);
+
+  const go = (m: Mode) => {
+    setIntro(false);
+    setMode((cur) => (cur === m && m !== 'proje' ? 'proje' : m));
   };
+  const openTour = (unitId?: number) => {
+    const i = unitId ? panoramas.findIndex((x) => x.unit_id === unitId) : 0;
+    setTourStart(i >= 0 ? i : 0);
+    setOpen(null);
+    setMode('tur');
+  };
+  const fullscreen = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
+
+  const nav: [Mode, string, string, boolean][] = [
+    ['proje', 'Proje', 'home', true],
+    ['liste', villa ? 'Villalar' : 'Daireler', 'grid', units.length > 0],
+    ['tur', '360° Tur', 'tour', panoramas.length > 0],
+    ['film', 'Filmler', 'play', films.length > 0],
+    ['galeri', 'Galeri', 'image', images.length > 1],
+    ['konum', 'Konum', 'pin', p.lat != null],
+    ['yapim', 'Yapım aşamaları', 'crane', stages.length > 0],
+    ['katalog', 'Katalog', 'book', true],
+  ];
+
+  const stageImage = mode === 'liste' && sitePlan ? sitePlan : mode === 'yapim' && stages[stage] ? stages[stage].url : current?.url;
+  const showStage = mode === 'proje' || mode === 'liste' || mode === 'yapim';
 
   return (
-    <div className="sc" style={{ ['--accent' as string]: accent }}>
-      <section className="sc-stage" id="proje">
-        {images[scene] ? <img className="hero" key={images[scene].id} src={images[scene].url} alt={images[scene].title || p.name} /> : <div style={{ position: 'absolute', inset: 0, background: accent }} />}
-        <div className="sc-top">
-          <a className="sc-brand" href="#proje">
-            {firm.logo && <img src={firm.logo} alt={firm.name} />}
-            <span>
-              <small>{firm.name}</small>
-              <strong className="serif">{p.name}</strong>
-            </span>
-          </a>
-          <nav className="sc-nav glass">
-            <a href="#daireler">{villa ? 'Villalar' : 'Daireler'}</a>
-            {panoramas.length > 0 && <a href="#tur">360° Tur</a>}
-            <a href="#galeri">Galeri</a>
-            <a href="#konum">Konum</a>
-            <a href="#iletisim">İletişim</a>
-          </nav>
-          <div className="sc-cta">
-            {wa && (
-              <a className="btn gold" href={wa} target="_blank" rel="noreferrer">
-                WhatsApp
-              </a>
-            )}
-            {p.phone && (
-              <a className="btn glass" style={{ color: '#fff' }} href={`tel:${p.phone.replace(/\s/g, '')}`}>
-                Ara
-              </a>
-            )}
-          </div>
-        </div>
-        {scene === 0 &&
-          blocks
-            .filter((b) => b.pin_x != null && b.pin_y != null)
-            .map((b) => (
-              <button key={b.id} className="pin" style={{ left: `${b.pin_x}%`, top: `${b.pin_y}%` }} onClick={() => pickBlock(b.id)} title={`${b.name} dairelerini göster`}>
-                <span className="glass">
-                  <i>{b.name.replace(/ ?blok/i, '').slice(0, 2)}</i>
-                  {b.name}
-                </span>
-              </button>
-            ))}
-        <div className="sc-title">
-          <div className="eyebrow">{[p.district, p.city].filter(Boolean).join(' · ')}</div>
-          <h1 className="serif">{p.name}</h1>
-          <p>{p.tagline}</p>
-          <div className="row" style={{ marginTop: 18 }}>
-            <a className="btn gold" href="#daireler">
-              {villa ? 'Villaları incele' : 'Daireleri incele'}
-            </a>
-            {panoramas.length > 0 && (
-              <a className="btn glass" style={{ color: '#fff' }} href="#tur">
-                360° turu başlat
-              </a>
-            )}
-            <a className="btn glass" style={{ color: '#fff' }} href="#iletisim">
-              Randevu al
-            </a>
-          </div>
-        </div>
-        {images.length > 1 && (
-          <div className="sc-scenes glass">
-            {images.slice(0, 6).map((im, i) => (
-              <button key={im.id} className={i === scene ? 'on' : ''} onClick={() => setScene(i)} title={im.title}>
-                <img src={im.url} alt={im.title} />
-              </button>
-            ))}
-          </div>
-        )}
-        <div className="sc-badge">Görseller temsilidir</div>
-      </section>
-
-      <section className="sc-section" id="daireler" ref={unitsRef}>
-        <div className="sc-wrap">
-          <h2 className="serif">{villa ? 'Villalar' : 'Daireler'}</h2>
-          <p className="sc-lead">
-            {units.length} {word.toLocaleLowerCase('tr')} · <b style={{ color: STATUS.satilik.color }}>{counts.satilik} satılık</b>
-            {counts.opsiyonlu ? <> · {counts.opsiyonlu} opsiyonlu</> : null} · {counts.satildi} satıldı. {villa ? 'Yerleşim planında bir villaya' : 'Bir daireye'} tıklayarak planını, metrekarelerini ve ödeme seçeneklerini görün.
-          </p>
-          {sitePlan && (
-            <div className="siteplan">
+    <div className={`x-app ${clean ? 'clean' : ''} mode-${mode}`} style={{ ['--accent' as string]: accent }}>
+      {/* SAHNE */}
+      <div className="x-stage">
+        {showStage && stageImage && !(mode === 'liste' && sitePlan) && <img key={stageImage} className="x-bg" src={stageImage} alt={current?.title || p.name} />}
+        {mode === 'liste' && sitePlan && (
+          <div className="x-planwrap">
+            <div className="x-planbox">
               <img src={sitePlan} alt="Vaziyet planı" />
               {units
-                .filter((u) => u.pin_x != null && u.pin_y != null)
+                .filter((u) => u.pin_x != null && list.includes(u))
                 .map((u) => (
                   <button key={u.id} className="vpin" style={{ left: `${u.pin_x}%`, top: `${u.pin_y}%`, background: STATUS[u.status]?.color }} onClick={() => setOpen(u.id)}>
                     <i />
@@ -145,159 +180,371 @@ export default function Showcase({ data, preview = false }: { data: ShowcaseData
                   </button>
                 ))}
             </div>
+          </div>
+        )}
+        {mode === 'proje' &&
+          scene === 0 &&
+          hour == null &&
+          blocks
+            .filter((b) => b.pin_x != null)
+            .map((b) => (
+              <button
+                key={b.id}
+                className="pin"
+                style={{ left: `${b.pin_x}%`, top: `${b.pin_y}%` }}
+                onClick={() => {
+                  setBlock(b.id);
+                  setMode('liste');
+                }}
+              >
+                <span className="glass">
+                  <i>{b.name.replace(/ ?blok/i, '').slice(0, 2)}</i>
+                  {b.name}
+                </span>
+              </button>
+            ))}
+        {mode === 'tur' && (
+          <div className="x-full">
+            <PanoViewer scenes={panoramas} start={tourStart} height="100%" />
+          </div>
+        )}
+        {mode === 'konum' && p.lat != null && p.lng != null && (
+          <div className="x-full">
+            <iframe
+              className="x-map"
+              title="Harita"
+              src={`https://www.openstreetmap.org/export/embed.html?bbox=${p.lng - 0.025}%2C${p.lat - 0.014}%2C${p.lng + 0.025}%2C${p.lat + 0.014}&layer=mapnik&marker=${p.lat}%2C${p.lng}`}
+            />
+          </div>
+        )}
+        {mode === 'film' && films[film] && (
+          <div className="x-full x-film">
+            <video key={films[film].url} src={films[film].url} controls autoPlay playsInline className={films[film].format} />
+          </div>
+        )}
+        <div className="x-shade" />
+      </div>
+
+      {/* ÜST ÇUBUK */}
+      <header className="x-top">
+        <button className="x-brand" onClick={() => go('proje')}>
+          {firm.logo ? <img src={firm.logo} alt={firm.name} /> : <span className="x-seal">{p.name.slice(0, 1)}</span>}
+          <span>
+            <small>{firm.name}</small>
+            <strong className="serif">{p.name}</strong>
+          </span>
+        </button>
+        <nav className="x-nav glass">
+          {nav
+            .filter((n) => n[3])
+            .map(([m, label, icon]) => (
+              <button key={m} className={mode === m ? 'on' : ''} onClick={() => go(m)}>
+                <Icon name={icon} />
+                <span>{label}</span>
+              </button>
+            ))}
+        </nav>
+        <div className="x-tools">
+          {hourImages.length > 1 && (mode === 'proje' || mode === 'liste') && (
+            <button className={`glass x-round ${showHours ? 'on' : ''}`} onClick={() => setShowHours(!showHours)} title="Günün saati">
+              <Icon name="sun" />
+            </button>
           )}
-          <div className="filters">
-            {blocks.length > 0 && (
-            <button className={`chip ${block === 'all' ? 'on' : ''}`} onClick={() => setBlock('all')}>
-              Tüm bloklar
-            </button>
-            )}
-            {blocks.map((b) => (
-              <button key={b.id} className={`chip ${block === b.id ? 'on' : ''}`} onClick={() => setBlock(b.id)}>
-                {b.name}
+          <button className="glass x-round" onClick={() => setClean(!clean)} title="Arayüzü gizle / göster">
+            <Icon name="eye" />
+          </button>
+          <button className="glass x-round" onClick={fullscreen} title="Tam ekran">
+            <Icon name="full" />
+          </button>
+        </div>
+      </header>
+
+      {/* PROJE MODU: başlık ve sahne şeridi */}
+      {mode === 'proje' && (
+        <>
+          <div className="x-hero" style={showHours ? { opacity: 0, pointerEvents: 'none' } : undefined}>
+            <div className="eyebrow">{[p.district, p.city].filter(Boolean).join(' · ')}</div>
+            <h1 className="serif">{p.name}</h1>
+            <p>{p.tagline}</p>
+            <div className="row" style={{ marginTop: 16 }}>
+              {units.length > 0 && (
+                <button className="btn gold" onClick={() => go('liste')}>
+                  {villa ? 'Villanızı seçin' : 'Dairenizi seçin'}
+                </button>
+              )}
+              {panoramas.length > 0 && (
+                <button className="btn glass x-light" onClick={() => openTour()}>
+                  360° turu başlat
+                </button>
+              )}
+            </div>
+          </div>
+          {scenes.length > 1 && hour == null && (
+            <div className="x-strip glass">
+              <span className="x-count">
+                {String(scene + 1).padStart(2, '0')} / {String(scenes.length).padStart(2, '0')}
+                <b>{scenes[scene]?.title}</b>
+              </span>
+              <div>
+                {scenes.slice(0, 12).map((im, i) => (
+                  <button key={im.id} className={i === scene ? 'on' : ''} onClick={() => setScene(i)} title={im.title}>
+                    <img src={im.url} alt={im.title} loading="lazy" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {(mode === 'proje' || mode === 'yapim') && (mode === 'yapim' ? stages.length > 1 : scenes.length > 1) && (
+        <div className="x-arrows">
+          <button className="glass x-round" onClick={() => step(-1)} aria-label="Önceki">
+            <Icon name="left" />
+          </button>
+          <button className="glass x-round" onClick={() => step(1)} aria-label="Sonraki">
+            <Icon name="right" />
+          </button>
+        </div>
+      )}
+
+      {/* SAAT KAYDIRICISI */}
+      {showHours && hourImages.length > 1 && (mode === 'proje' || mode === 'liste') && (
+        <div className="x-hours glass">
+          <div className="spread">
+            <b className="x-clock">{hour != null ? `${String(hour).padStart(2, '0')}.00` : 'Saat seçin'}</b>
+            <span className="row" style={{ gap: 6 }}>
+              <button className="btn sm glass x-light" onClick={() => setPlaying(!playing)}>
+                {playing ? 'Durdur' : 'Günü oynat'}
+              </button>
+              <button className="btn sm glass x-light" onClick={() => { setShowHours(false); setHour(null); setPlaying(false); }}>
+                Kapat
+              </button>
+            </span>
+          </div>
+          <input type="range" min={hourImages[0].hour!} max={hourImages.at(-1)!.hour!} step={1} value={hour ?? hourImages[0].hour!} onChange={(e) => { setPlaying(false); setHour(+e.target.value); }} />
+          <div className="x-ticks">
+            {hourImages.map((h) => (
+              <button key={h.id} onClick={() => { setPlaying(false); setHour(h.hour); }} className={h.hour === current?.hour ? 'on' : ''}>
+                {String(h.hour).padStart(2, '0')}
               </button>
             ))}
-            <span style={{ width: 12 }} />
-            <button className={`chip ${rooms === 'all' ? 'on' : ''}`} onClick={() => setRooms('all')}>
-              Tüm tipler
-            </button>
-            {roomTypes.map((r) => (
-              <button key={r} className={`chip ${rooms === r ? 'on' : ''}`} onClick={() => setRooms(r)}>
-                {r}
-              </button>
-            ))}
-            <span style={{ width: 12 }} />
-            <button className={`chip ${hideSold ? 'on' : ''}`} onClick={() => setHideSold(!hideSold)}>
-              Satılanları gizle
+          </div>
+          <small>{current?.title} · Temsili ışık ve hava</small>
+        </div>
+      )}
+
+      {/* DAİRE / VİLLA LİSTESİ */}
+      {mode === 'liste' && (
+        <aside className="x-panel glass-light">
+          <div className="spread">
+            <h2 className="serif">{villa ? 'Villalar' : 'Daireler'}</h2>
+            <button className="x-x" onClick={() => setMode('proje')} aria-label="Kapat">
+              <Icon name="close" />
             </button>
           </div>
-          <div className="units">
+          <p className="small muted" style={{ margin: '0 0 12px' }}>
+            {units.length} {word.toLocaleLowerCase('tr')} · <b style={{ color: STATUS.satilik.color }}>{counts.satilik} satılık</b>
+            {counts.opsiyonlu ? ` · ${counts.opsiyonlu} opsiyonlu` : ''} · {counts.satildi} satıldı
+          </p>
+          {blocks.length > 0 && (
+            <div className="x-seg">
+              <button className={block === 'all' ? 'on' : ''} onClick={() => setBlock('all')}>
+                Tümü
+              </button>
+              {blocks.map((b) => (
+                <button key={b.id} className={block === b.id ? 'on' : ''} onClick={() => setBlock(b.id)}>
+                  {b.name}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="grid2" style={{ gap: 8, margin: '10px 0' }}>
+            <select className="input" value={rooms} onChange={(e) => setRooms(e.target.value)}>
+              <option value="all">{villa ? 'Villa tipi' : 'Daire tipi'}</option>
+              {roomTypes.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+            <select className="input" value={status} onChange={(e) => setStatus(e.target.value)}>
+              <option value="all">Satış durumu</option>
+              {Object.entries(STATUS).map(([k, s]) => (
+                <option key={k} value={k}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="x-cards">
             {list.map((u) => (
-              <button key={u.id} className={`unit ${u.status === 'satildi' ? 'sold' : ''}`} onClick={() => setOpen(u.id)}>
+              <button key={u.id} className={`x-card ${u.status === 'satildi' ? 'sold' : ''}`} onClick={() => setOpen(u.id)}>
+                {u.plan && <img src={u.plan} alt="" loading="lazy" />}
                 <div className="spread">
-                  <span className="code">{u.code}</span>
+                  <b>{villa ? u.code : `${u.code}`}</b>
                   <span className="badge" style={{ background: STATUS[u.status]?.color + '22', color: STATUS[u.status]?.color }}>
-                    <span className="dot" style={{ background: STATUS[u.status]?.color }} />
                     {STATUS[u.status]?.label}
                   </span>
                 </div>
-                <div className="muted small">
-                  {villa ? `${u.storeys || 2} katlı${u.pool ? ' · özel havuz' : ''}` : `${blockName(u.block_id)} · ${floorName(u.floor)}`} · {u.facade}
-                </div>
-                <div>
-                  <b>{u.rooms}</b> · {u.gross_m2} m² {villa ? 'kapalı' : 'brüt'}
-                  {villa && u.land_m2 > 0 && <> · {u.land_m2} m² arsa</>}
-                </div>
-                {u.status !== 'satildi' && <div className="uprice">{price(u.price, p.currency)}</div>}
+                <span className="small muted">
+                  {u.rooms} · {u.gross_m2} m² {villa ? `· ${u.land_m2} m² arsa` : `· ${blockName(u.block_id)} ${floorName(u.floor)}`}
+                </span>
+                {u.status !== 'satildi' && <span className="uprice">{price(u.price, p.currency)}</span>}
               </button>
             ))}
-            {!list.length && <p className="muted">Bu filtreye uygun daire yok.</p>}
+            {!list.length && <p className="muted small">Bu filtreye uygun {word.toLocaleLowerCase('tr')} yok.</p>}
           </div>
-        </div>
-      </section>
-
-      {panoramas.length > 0 && (
-        <section className="sc-section" id="tur" ref={tourRef} style={{ background: '#0f2723', color: '#fff' }}>
-          <div className="sc-wrap">
-            <h2 className="serif">360° sanal tur</h2>
-            <p className="sc-lead" style={{ color: '#c9d8d2' }}>
-              {villa ? 'Örnek villayı' : 'Örnek daireyi'} oda oda gezin: sürükleyerek etrafa bakın, alttaki küçük resimlerden odalar arasında geçin.
-            </p>
-            <div style={{ marginTop: 24 }}>
-              <PanoViewer scenes={panoramas} start={tourStart} height="min(72vh, 640px)" />
-            </div>
-          </div>
-        </section>
+        </aside>
       )}
 
-      {images.length > 0 && (
-        <section className="sc-section dark" id="galeri">
-          <div className="sc-wrap">
-            <h2 className="serif">Galeri</h2>
-            <p className="sc-lead">{p.description}</p>
-            <div className="gallery">
-              {images.map((im) => (
-                <button key={im.id} onClick={() => setLight(im.url)} title={im.title}>
+      {/* KONUM PANELİ */}
+      {mode === 'konum' && (
+        <aside className="x-panel right glass-light">
+          <div className="spread">
+            <div>
+              <div className="eyebrow dark">{[p.city, p.district].filter(Boolean).join(' / ')}</div>
+              <h2 className="serif">{p.district || p.city}</h2>
+            </div>
+            <button className="x-x" onClick={() => setMode('proje')} aria-label="Kapat">
+              <Icon name="close" />
+            </button>
+          </div>
+          <div className="x-addr">
+            <b>{p.name}</b>
+            <span className="small muted">{[p.address, p.parcel].filter(Boolean).join(' · ')}</span>
+          </div>
+          <div className="spread small" style={{ margin: '14px 0 6px' }}>
+            <b style={{ color: 'var(--accent)' }}>Yakın çevre</b>
+            <span className="muted">Yaklaşık · kuş uçuşu</span>
+          </div>
+          <div className="x-pois">
+            {pois.map((x, i) => (
+              <div key={x.name}>
+                <span className="x-num">{String(i + 1).padStart(2, '0')}</span>
+                <span>
+                  <b>{x.name}</b>
+                  <small>{x.category}</small>
+                </span>
+                <span>{String(x.distance_km).replace('.', ',')} km</span>
+              </div>
+            ))}
+          </div>
+          {p.lat != null && (
+            <a className="btn gold" style={{ marginTop: 14 }} href={`https://www.google.com/maps?q=${p.lat},${p.lng}`} target="_blank" rel="noreferrer">
+              Google Haritalar&apos;da aç
+            </a>
+          )}
+        </aside>
+      )}
+
+      {/* FİLMLER */}
+      {mode === 'film' && films.length > 1 && (
+        <div className="x-strip glass">
+          <span className="x-count">
+            Filmler<b>{films[film]?.title}</b>
+          </span>
+          <div>
+            {films.map((f, i) => (
+              <button key={f.id} className={`x-filmbtn ${i === film ? 'on' : ''}`} onClick={() => setFilm(i)}>
+                <Icon name="play" /> {f.title}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* YAPIM AŞAMALARI */}
+      {mode === 'yapim' && stages.length > 0 && (
+        <div className="x-timeline glass">
+          <div className="eyebrow">Yapım aşamaları</div>
+          <h2 className="serif">{stages[stage]?.title}</h2>
+          <div className="x-steps">
+            {stages.map((s, i) => (
+              <button key={s.id} className={i === stage ? 'on' : i < stage ? 'done' : ''} onClick={() => setStage(i)}>
+                <i />
+                <span>{s.title}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* GALERİ */}
+      {mode === 'galeri' && (
+        <div className="x-sheet">
+          <div className="x-sheet-head">
+            <div>
+              <div className="eyebrow">{p.name}</div>
+              <h2 className="serif">Galeri</h2>
+            </div>
+            <div className="row">
+              <div className="x-seg dark">
+                <button className={cat === 'all' ? 'on' : ''} onClick={() => setCat('all')}>
+                  Tümü
+                </button>
+                {cats.map((k) => (
+                  <button key={k} className={cat === k ? 'on' : ''} onClick={() => setCat(k)}>
+                    {CATEGORY[k]}
+                  </button>
+                ))}
+              </div>
+              <button className="x-x light" onClick={() => setMode('proje')} aria-label="Kapat">
+                <Icon name="close" />
+              </button>
+            </div>
+          </div>
+          <div className="x-sheet-body">
+            <p className="small muted">{galleryItems.length} görsel</p>
+            <div className="x-gallery">
+              {galleryItems.map((im, i) => (
+                <button key={im.id} onClick={() => setLight(images.indexOf(im))}>
                   <img src={im.url} alt={im.title} loading="lazy" />
+                  <span>
+                    <small>{String(i + 1).padStart(2, '0')}</small> {im.title}
+                  </span>
                 </button>
               ))}
             </div>
           </div>
-        </section>
+        </div>
       )}
 
-      <section className="sc-section dark" id="konum" style={{ background: '#0f2723' }}>
-        <div className="sc-wrap grid2" style={{ gap: 40, alignItems: 'start' }}>
-          <div>
-            <h2 className="serif">Konum</h2>
-            <p className="sc-lead">
-              {p.address}
-              {p.address && <br />}
-              {[p.district, p.city].filter(Boolean).join(', ')} {p.parcel && <span className="small">· {p.parcel}</span>}
-            </p>
-            <div style={{ marginTop: 20 }}>
-              {pois.map((x) => (
-                <div className="poi" key={x.name}>
-                  <span>
-                    {x.name} <span className="small" style={{ opacity: 0.6 }}>· {x.category}</span>
-                  </span>
-                  <b>{String(x.distance_km).replace('.', ',')} km</b>
-                </div>
-              ))}
-              {pois.length > 0 && <p className="small" style={{ opacity: 0.6 }}>Mesafeler yaklaşıktır.</p>}
-            </div>
-            {p.lat != null && p.lng != null && (
-              <a className="btn gold" style={{ marginTop: 14 }} href={`https://www.google.com/maps?q=${p.lat},${p.lng}`} target="_blank" rel="noreferrer">
-                Google Haritalar&apos;da aç
-              </a>
-            )}
-          </div>
-          {p.lat != null && p.lng != null && (
-            <iframe
-              className="map"
-              title="Harita"
-              loading="lazy"
-              src={`https://www.openstreetmap.org/export/embed.html?bbox=${p.lng - 0.02}%2C${p.lat - 0.012}%2C${p.lng + 0.02}%2C${p.lat + 0.012}&layer=mapnik&marker=${p.lat}%2C${p.lng}`}
-            />
+      {/* KATALOG */}
+      {mode === 'katalog' && <Catalog data={data} onClose={() => setMode('proje')} onUnit={(id) => setOpen(id)} />}
+
+      {/* ALT ÇUBUK */}
+      <div className="x-bottom">
+        <span className="x-credit">Görseller temsilidir</span>
+        <div className="row" style={{ gap: 8 }}>
+          {wa && (
+            <a className="btn glass x-light" href={wa} target="_blank" rel="noreferrer">
+              WhatsApp
+            </a>
           )}
+          <button className="btn gold" onClick={() => setContact(true)}>
+            <Icon name="calendar" /> Randevu / bilgi al
+          </button>
         </div>
-      </section>
+      </div>
 
-      <section className="sc-section" id="iletisim">
-        <div className="sc-wrap grid2" style={{ gap: 40, alignItems: 'start' }}>
-          <div>
-            <h2 className="serif">Bilgi ve randevu</h2>
-            <p className="sc-lead">Formu doldurun, satış ekibimiz en kısa sürede size dönsün. Dilerseniz WhatsApp veya telefonla da ulaşabilirsiniz.</p>
-            <div className="row" style={{ marginTop: 16 }}>
-              {wa && (
-                <a className="btn primary" href={wa} target="_blank" rel="noreferrer">
-                  WhatsApp&apos;tan yaz
-                </a>
-              )}
-              {p.phone && (
-                <a className="btn" href={`tel:${p.phone.replace(/\s/g, '')}`}>
-                  {p.phone}
-                </a>
-              )}
-            </div>
-            {p.delivery && (
-              <p className="muted" style={{ marginTop: 20 }}>
-                Planlanan teslim: <b>{p.delivery}</b>
-              </p>
-            )}
+      {/* GİRİŞ */}
+      {intro && (
+        <div className="x-intro" onClick={() => setIntro(false)}>
+          {current && <img src={current.url} alt="" />}
+          <div className="x-intro-in">
+            <div className="eyebrow">{[p.city, p.district].filter(Boolean).join(' · ')}</div>
+            <h1 className="serif">{p.name}</h1>
+            <p>{p.tagline}</p>
+            <button className="x-play" aria-label="Projeyi keşfet">
+              <Icon name="play" />
+            </button>
+            <span>Projeyi keşfet</span>
           </div>
-          <LeadForm projectId={p.id} preview={preview} />
         </div>
-      </section>
+      )}
 
-      <footer className="made-with">
-        © {new Date().getFullYear()} {firm.name} · Görseller ve bilgiler temsilidir, değişiklik hakkı saklıdır. ·{' '}
-        <a href="https://proje360.com" target="_blank" rel="noreferrer">
-          proje360
-        </a>{' '}
-        ile hazırlandı
-      </footer>
-
+      {/* DAİRE / VİLLA PENCERESİ */}
       {unit && (
         <div className="modal-back" onClick={() => setOpen(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
@@ -348,16 +595,7 @@ export default function Showcase({ data, preview = false }: { data: ShowcaseData
                 )}
               </div>
               {panoramas.length > 0 && (
-                <button
-                  className="btn"
-                  style={{ justifySelf: 'start' }}
-                  onClick={() => {
-                    const i = panoramas.findIndex((x) => x.unit_id === unit.id);
-                    setTourStart(i >= 0 ? i : 0);
-                    setOpen(null);
-                    setTimeout(() => tourRef.current?.scrollIntoView({ behavior: 'smooth' }), 50);
-                  }}
-                >
+                <button className="btn" style={{ justifySelf: 'start' }} onClick={() => openTour(unit.id)}>
                   360° turu gez
                 </button>
               )}
@@ -372,12 +610,215 @@ export default function Showcase({ data, preview = false }: { data: ShowcaseData
           </div>
         </div>
       )}
-      {light && (
-        <div className="lightbox" onClick={() => setLight(null)}>
-          <img src={light} alt="" />
+
+      {/* İLETİŞİM */}
+      {contact && (
+        <div className="modal-back" onClick={() => setContact(false)}>
+          <div className="x-contact" onClick={(e) => e.stopPropagation()}>
+            <div className="spread">
+              <h2 className="serif" style={{ margin: 0 }}>
+                Randevu ve bilgi
+              </h2>
+              <button className="btn sm" onClick={() => setContact(false)}>
+                Kapat
+              </button>
+            </div>
+            <p className="muted small">Formu doldurun, satış ekibimiz en kısa sürede size dönsün.{p.delivery ? ` Teslim: ${p.delivery}.` : ''}</p>
+            <div className="row" style={{ marginBottom: 10 }}>
+              {p.phone && (
+                <a className="btn" href={`tel:${p.phone.replace(/\s/g, '')}`}>
+                  <Icon name="phone" /> {p.phone}
+                </a>
+              )}
+              {wa && (
+                <a className="btn" href={wa} target="_blank" rel="noreferrer">
+                  WhatsApp
+                </a>
+              )}
+            </div>
+            <LeadForm projectId={p.id} preview={preview} compact />
+          </div>
         </div>
       )}
-      <ChatWidget projectId={p.id} name={p.name} preview={preview} />
+
+      {light != null && images[light] && (
+        <div className="lightbox" onClick={() => setLight(null)}>
+          <img src={images[light].url} alt={images[light].title} />
+          <button className="glass x-round x-lb-prev" onClick={(e) => { e.stopPropagation(); setLight((light - 1 + images.length) % images.length); }} aria-label="Önceki">
+            <Icon name="left" />
+          </button>
+          <button className="glass x-round x-lb-next" onClick={(e) => { e.stopPropagation(); setLight((light + 1) % images.length); }} aria-label="Sonraki">
+            <Icon name="right" />
+          </button>
+          <span className="x-lb-cap">{images[light].title}</span>
+        </div>
+      )}
+
+      {!intro && mode !== 'tur' && mode !== 'katalog' && mode !== 'galeri' && <ChatWidget projectId={p.id} name={p.name} preview={preview} />}
+      <a className="x-made" href="https://proje360.com" target="_blank" rel="noreferrer">
+        proje<b>360</b>
+      </a>
+    </div>
+  );
+}
+
+/** Proje verisinden otomatik oluşturulan dijital katalog (sayfa sayfa + PDF olarak yazdır) */
+function Catalog({ data, onClose, onUnit }: { data: ShowcaseData; onClose: () => void; onUnit: (id: number) => void }) {
+  const { project: p, firm, images, units, pois, sitePlan } = data;
+  const villa = p.type === 'villa';
+  const plans = [...new Map(units.filter((u) => u.plan).map((u) => [u.plan, u])).values()];
+  const pages: React.ReactNode[] = [
+    <div className="cat-cover" key="cover">
+      {images[0] && <img src={images[0].url} alt="" />}
+      <div className="cat-cover-in">
+        <div className="eyebrow">{[p.district, p.city].filter(Boolean).join(' / ')}</div>
+        <h1 className="serif">{p.name}</h1>
+        <p>{p.tagline}</p>
+        <div className="cat-foot">
+          <span>{firm.name}</span>
+          <span>Proje kataloğu</span>
+        </div>
+      </div>
+    </div>,
+    <div className="cat-page" key="about">
+      <div className="eyebrow dark">Proje</div>
+      <h2 className="serif">Yaşamın yeni adresi</h2>
+      <p>{p.description}</p>
+      <div className="cat-facts">
+        <div>
+          <b>{units.length}</b>
+          <span>{villa ? 'villa' : 'daire'}</span>
+        </div>
+        <div>
+          <b>{[...new Set(units.map((u) => u.rooms))].join(' · ')}</b>
+          <span>seçenek</span>
+        </div>
+        <div>
+          <b>{p.delivery || '—'}</b>
+          <span>teslim</span>
+        </div>
+      </div>
+      {images[1] && <img className="cat-img" src={images[1].url} alt="" />}
+    </div>,
+    ...(sitePlan
+      ? [
+          <div className="cat-page" key="site">
+            <div className="eyebrow dark">Yerleşim</div>
+            <h2 className="serif">Vaziyet planı</h2>
+            <img className="cat-img" src={sitePlan} alt="Vaziyet planı" />
+          </div>,
+        ]
+      : []),
+    ...plans.map((u) => (
+      <div className="cat-page" key={`plan-${u.id}`}>
+        <div className="eyebrow dark">Kat planı</div>
+        <h2 className="serif">
+          {u.rooms} · {u.gross_m2} m²
+        </h2>
+        <img className="cat-img contain" src={u.plan} alt="Kat planı" />
+      </div>
+    )),
+    <div className="cat-page" key="units">
+      <div className="eyebrow dark">Fiyat listesi</div>
+      <h2 className="serif">{villa ? 'Villalar' : 'Daireler'}</h2>
+      <table className="t">
+        <thead>
+          <tr>
+            <th>{villa ? 'Villa' : 'Daire'}</th>
+            <th>Tip</th>
+            <th>m²</th>
+            {villa && <th>Arsa</th>}
+            <th>Durum</th>
+            <th>Fiyat</th>
+          </tr>
+        </thead>
+        <tbody>
+          {units.slice(0, 18).map((u) => (
+            <tr key={u.id} onClick={() => onUnit(u.id)} style={{ cursor: 'pointer' }}>
+              <td>
+                <b>{u.code}</b>
+              </td>
+              <td>{u.rooms}</td>
+              <td>{u.gross_m2}</td>
+              {villa && <td>{u.land_m2}</td>}
+              <td style={{ color: STATUS[u.status]?.color }}>{STATUS[u.status]?.label}</td>
+              <td>{u.status === 'satildi' ? '—' : price(u.price, p.currency)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {units.length > 18 && <p className="small muted">ve {units.length - 18} {villa ? 'villa' : 'daire'} daha · güncel liste için sitemize bakın</p>}
+    </div>,
+    <div className="cat-page" key="gallery">
+      <div className="eyebrow dark">Galeri</div>
+      <h2 className="serif">Görseller</h2>
+      <div className="cat-grid">
+        {images.slice(0, 6).map((im) => (
+          <img key={im.id} src={im.url} alt={im.title} />
+        ))}
+      </div>
+    </div>,
+    <div className="cat-page" key="loc">
+      <div className="eyebrow dark">Konum</div>
+      <h2 className="serif">{[p.district, p.city].filter(Boolean).join(', ')}</h2>
+      <p className="muted">{p.address}</p>
+      <div className="x-pois">
+        {pois.slice(0, 10).map((x, i) => (
+          <div key={x.name}>
+            <span className="x-num">{String(i + 1).padStart(2, '0')}</span>
+            <span>
+              <b>{x.name}</b>
+              <small>{x.category}</small>
+            </span>
+            <span>{String(x.distance_km).replace('.', ',')} km</span>
+          </div>
+        ))}
+      </div>
+      <div className="cat-contact">
+        <b>{firm.name}</b>
+        <span>{[p.phone, p.email].filter(Boolean).join(' · ')}</span>
+        <small>Görseller ve bilgiler temsilidir; değişiklik hakkı saklıdır.</small>
+      </div>
+    </div>,
+  ];
+  const [i, setI] = useState(0);
+  return (
+    <div className="x-sheet catalog">
+      <div className="x-sheet-head">
+        <div>
+          <div className="eyebrow">{firm.name}</div>
+          <h2 className="serif">{p.name} · Katalog</h2>
+        </div>
+        <div className="row">
+          <button className="btn sm glass x-light" onClick={() => window.print()}>
+            PDF indir / yazdır
+          </button>
+          <button className="x-x light" onClick={onClose} aria-label="Kapat">
+            <Icon name="close" />
+          </button>
+        </div>
+      </div>
+      <div className="cat-stage">
+        <button className="glass x-round" onClick={() => setI(Math.max(0, i - 1))} disabled={i === 0} aria-label="Önceki sayfa">
+          <Icon name="left" />
+        </button>
+        <div className="cat-book">
+          {pages.map((pg, k) => (
+            <div key={k} className={`cat-sheet ${k === i ? 'on' : k < i ? 'past' : ''}`}>
+              {pg}
+            </div>
+          ))}
+        </div>
+        <button className="glass x-round" onClick={() => setI(Math.min(pages.length - 1, i + 1))} disabled={i === pages.length - 1} aria-label="Sonraki sayfa">
+          <Icon name="right" />
+        </button>
+      </div>
+      <div className="cat-nav">
+        <span>
+          {String(i + 1).padStart(2, '0')} / {String(pages.length).padStart(2, '0')}
+        </span>
+        <input type="range" min={0} max={pages.length - 1} value={i} onChange={(e) => setI(+e.target.value)} />
+      </div>
     </div>
   );
 }

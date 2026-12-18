@@ -7,7 +7,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { hashPassword, requireFirmUser, requireProject } from '@/lib/auth';
 import { writeContent, type WriteKind } from '@/lib/ai';
-import { all, get, LEAD_STATUS, MEDIA_KINDS, PLANS, PROJECT_TYPES, run, slugify, UNIT_STATUS, UPLOAD_DIR, VIDEO_DIR, type Media, type Video } from '@/lib/db';
+import { all, get, LEAD_STATUS, MEDIA_CATEGORIES, MEDIA_KINDS, PLANS, PROJECT_TYPES, run, slugify, UNIT_STATUS, UPLOAD_DIR, VIDEO_DIR, type Media, type Video } from '@/lib/db';
 import { makePanoThumb } from '@/lib/thumbs';
 import { startVideoJob, VIDEO_FORMATS, watermarkRequired } from '@/lib/video';
 
@@ -105,6 +105,10 @@ export async function updateMedia(projectId: number, mediaId: number, fd: FormDa
   const unitId = num(fd, 'unit_id') || null;
   const okUnit = unitId && get('SELECT id FROM units WHERE id = ? AND project_id = ?', unitId, projectId) ? unitId : null;
   run('UPDATE media SET title = ?, sort = ?, unit_id = ? WHERE id = ? AND project_id = ?', str(fd, 'title', 120), num(fd, 'sort'), okUnit, mediaId, projectId);
+  if (fd.has('category')) {
+    const hour = str(fd, 'hour');
+    run('UPDATE media SET category = ?, hour = ? WHERE id = ? AND project_id = ?', MEDIA_CATEGORIES[str(fd, 'category')] ? str(fd, 'category') : '', hour === '' ? null : Math.max(0, Math.min(23, Number(hour) || 0)), mediaId, projectId);
+  }
   revalidatePath(`/panel/proje/${projectId}/gorseller`);
 }
 
@@ -277,6 +281,12 @@ export async function createVideo(projectId: number, fd: FormData) {
   startVideoJob(id, { watermark });
   revalidatePath(`/panel/proje/${projectId}/videolar`);
   redirect(`/panel/proje/${projectId}/videolar`);
+}
+
+export async function toggleVideoPublic(projectId: number, videoId: number) {
+  await requireProject(projectId);
+  run("UPDATE videos SET public = 1 - public WHERE id = ? AND project_id = ? AND status = 'hazir'", videoId, projectId);
+  revalidatePath(`/panel/proje/${projectId}/videolar`);
 }
 
 export async function deleteVideo(projectId: number, videoId: number) {

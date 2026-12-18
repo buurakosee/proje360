@@ -4,6 +4,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { all, get, run, UPLOAD_DIR } from './db';
 import { makePanoThumb } from './thumbs';
+import { startVideoJob } from './video';
 
 let done = false;
 
@@ -59,19 +60,19 @@ export function seedDemo() {
     'Defne Konakları; havuzlu peyzajı, kapalı otoparkı ve üç bloktan oluşan 60 dairesiyle ailelere sakin bir yaşam sunar. 2+1, 3+1 ve 4+1 seçenekleri, geniş balkonlar ve Sapanca Gölü manzaralı üst katlar projenin öne çıkan özellikleridir. (Demo proje — tüm bilgiler ve görseller temsilidir.)',
   ).id;
 
-  const images = [
-    ['hero-day.jpg', 'Havuz ve avlu'],
-    ['hero-sunset.jpg', 'Gün batımı'],
-    ['hero-night.jpg', 'Gece görünümü'],
-    ['street.jpg', 'Sokak cephesi'],
-    ['interior-living.jpg', 'Salon (örnek daire)'],
-    ['interior-kitchen.jpg', 'Mutfak (örnek daire)'],
+  const images: [string, string, string, number | null][] = [
+    ['hero-day.jpg', 'Havuz ve avlu', 'havadan', 12],
+    ['hero-sunset.jpg', 'Gün batımı', 'aksam', 18],
+    ['hero-night.jpg', 'Gece görünümü', 'aksam', 21],
+    ['street.jpg', 'Sokak cephesi', 'cephe', null],
+    ['interior-living.jpg', 'Salon (örnek daire)', 'ic', null],
+    ['interior-kitchen.jpg', 'Mutfak (örnek daire)', 'ic', null],
   ];
   let heroId: number | null = null;
-  images.forEach(([file, title], i) => {
+  images.forEach(([file, title, category, hour], i) => {
     const rel = copyDemo('yildiz-yapi', file);
     if (!rel) return;
-    const id = run('INSERT INTO media (project_id, kind, file, title, sort) VALUES (?, ?, ?, ?, ?)', projectId, 'image', rel, title, i).id;
+    const id = run('INSERT INTO media (project_id, kind, file, title, sort, category, hour) VALUES (?, ?, ?, ?, ?, ?, ?)', projectId, 'image', rel, title, i, category, hour).id;
     if (i === 0) heroId = id;
   });
   if (heroId) run('UPDATE projects SET hero_media_id = ? WHERE id = ?', heroId, projectId);
@@ -149,22 +150,22 @@ export function seedVilla(firmId: number) {
     'Zeytin Villaları, güvenlikli site içinde yalnızca 8 müstakil villadan oluşur. Her villanın kendi havuzu, peyzajlı bahçesi, cam kış bahçesi ve kapalı otoparkı vardır. Zemin katta bahçeye ve havuza açılan geniş salon, hamamlı ve giyinme odalı ebeveyn yatak odası; üst katta yatak odaları ve balkonlar yer alır. Villalar teslime hazırdır; 360° tur ile her odayı şimdi gezebilirsiniz. (Demo proje — proje adı, firma, fiyat ve ölçüler temsilidir; 360° fotoğraflar gerçek bir villaya aittir.)',
   ).id;
 
-  const photos: [string, string][] = [
-    ['dis-havuz-cephe.jpg', 'Havuz ve villa cephesi'],
-    ['salon-havuz-manzarasi.jpg', 'Havuza açılan salon'],
-    ['dis-bahce-palmiye.jpg', 'Bahçe ve havuz'],
-    ['dis-bahce-havuz.jpg', 'Peyzajlı bahçe'],
-    ['dis-kis-bahcesi.jpg', 'Cam kış bahçesi'],
-    ['ebeveyn-yatak-odasi.jpg', 'Bahçeye açılan ebeveyn yatak odası'],
-    ['giris-holu.jpg', 'Giriş holü ve mutfak'],
-    ['merdiven.jpg', 'Merdiven ve galeri boşluğu'],
-    ['hamam.jpg', 'Hamam'],
+  const photos: [string, string, string][] = [
+    ['dis-havuz-cephe.jpg', 'Havuz ve villa cephesi', 'cephe'],
+    ['salon-havuz-manzarasi.jpg', 'Havuza açılan salon', 'ic'],
+    ['dis-bahce-palmiye.jpg', 'Bahçe ve havuz', 'bahce'],
+    ['dis-bahce-havuz.jpg', 'Peyzajlı bahçe', 'bahce'],
+    ['dis-kis-bahcesi.jpg', 'Cam kış bahçesi', 'bahce'],
+    ['ebeveyn-yatak-odasi.jpg', 'Bahçeye açılan ebeveyn yatak odası', 'ic'],
+    ['giris-holu.jpg', 'Giriş holü ve mutfak', 'ic'],
+    ['merdiven.jpg', 'Merdiven ve galeri boşluğu', 'ic'],
+    ['hamam.jpg', 'Hamam', 'ic'],
   ];
   let heroId: number | null = null;
-  photos.forEach(([file, title], i) => {
+  photos.forEach(([file, title, category], i) => {
     const rel = copyPhoto(firm, file);
     if (!rel) return;
-    const id = run("INSERT INTO media (project_id, kind, file, title, sort) VALUES (?, 'image', ?, ?, ?)", projectId, rel, title, i).id;
+    const id = run("INSERT INTO media (project_id, kind, file, title, sort, category) VALUES (?, 'image', ?, ?, ?, ?)", projectId, rel, title, i, category).id;
     if (i === 0) heroId = id;
   });
   if (heroId) run('UPDATE projects SET hero_media_id = ? WHERE id = ?', heroId, projectId);
@@ -215,6 +216,11 @@ export function seedVilla(firmId: number) {
   const v2 = get<{ id: number }>("SELECT id FROM units WHERE project_id = ? AND code = 'Villa 2'", projectId);
   run("INSERT INTO leads (project_id, unit_id, name, phone, message, status, source, score, kvkk) VALUES (?, ?, 'Selin D.', '+90 535 000 00 04', 'Villa 2 için hafta sonu yerinde görmek istiyoruz. Peşin ödemede indirim var mı?', 'yeni', 'instagram', 'sicak', 1)", projectId, v2?.id ?? null);
   run('UPDATE projects SET views = 864 WHERE id = ?', projectId);
+  // Sitede yayınlanan demo filmleri (arka planda üretilir)
+  const film = run("INSERT INTO videos (project_id, format, public) VALUES (?, 'yatay', 1)", projectId).id;
+  startVideoJob(film, { watermark: true });
+  const reels = run("INSERT INTO videos (project_id, unit_id, format, public) VALUES (?, ?, 'dikey', 1)", projectId, v2?.id ?? null).id;
+  startVideoJob(reels, { watermark: true });
 }
 
 function copyPhoto(firmSlug: string, file: string) {
